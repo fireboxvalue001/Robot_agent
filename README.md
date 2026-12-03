@@ -168,6 +168,8 @@ C1 的“导入解析结果 JSON”读取同事输出的单个 `add_to` 结果�
 
 ## 数据与边界
 
+新增“湿式检测清水测试”和“湿式检测独立定量加料”两个配置场景。前者编排开盖、两次移液、人员封盖确认、摇匀、滑台送样和固定点击器操作；后者单独编排称重与送料，不混入T01。共用现有C1待补参数和草案默认值、C3流程图及可拖曳能力卡片。设备和反馈接口待绑定，禁止直接实机执行。操作样例及边界见[湿式检测说明](docs/WET_DETECTION.md)。基础能力库当前版本为1.10.0，共109项（仪器36、机器人68、环境5），下述1.9.1统计为此前版本记录。
+
 流程图、待补表单和条件流程编排已改为配置驱动。场景目录为 `knowledge/planner_scenarios/registry.json`；新增“样品定时静置”用于验证数字、文字、选项和是/否参数跨场景复用。选择“AI智能编排”，可在智能规划选项中选择场景，或自动识别已登记场景；多个匹配不自动拼接。新增配置方式及仍需代码实现的边界见 `docs/CONFIGURED_WORKFLOWS.md`。原有VD10、定量移液适配器及MQTT协议保留。
 
 `data/vd10_agent_only_operation_tree.json` 提供 VD10 小操作节点，`data/meta-operations.json` 是界面、任务编排器和交接程序共同使用的唯一能力库。版本1.9.1包含101个兼容条目（仪器28、机器人68、环境5），其中63个为单节点条目、38个为历史组合。屏幕场景复用已有测试信息准备、结果查询、质量状态检查、机械臂触摸屏操作和屏幕读取，不新增VD10专属硬件动作；此前未交付的临时九项屏幕接口已移除。C3顶部提供可视化流程；下方保留原有可拖曳C2操作卡片及对应物理确认卡片，不将判断和控制节点当作元操作。手动编辑后须重新校验，条件流程卡片不作为线性执行指令。测试与交接见 `docs/VD10_SCREEN.md`。12组机器人组合示例另存 `data/robot-action-templates.json`，不作为元操作。拆解、复用与控制要求见 `docs/ROBOT_ACTION_CAPABILITIES.md`。登记能力不代表硬件已接入。格式约束见 `schemas/meta-operation-library.schema.json`，交接说明见 `docs/META_OPERATION_SPEC.md`、`docs/META_OPERATION_CATALOG.md` 和 `docs/META_OPERATION_HANDOFF.md`。

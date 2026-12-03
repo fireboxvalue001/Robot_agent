@@ -1,0 +1,918 @@
+{
+  "scenario_id": "wet_detection_demo",
+  "name": "湿式检测清水测试",
+  "knowledge_id": "autolab.planner.wet_detection_demo",
+  "version": "0.1.0",
+  "review_status": "draft",
+  "scope": "单瓶单管清水台架测试。粉末量取独立；不含真实检测、自动排管打码或自动纠错。",
+  "source": "湿式检测最小实物测试方案（文字修订版）.docx",
+  "entry": "start",
+  "resource_file": "data/wet-test-resources.json",
+  "phases": [
+    {
+      "id": "prepare",
+      "label": "任务准备"
+    },
+    {
+      "id": "open",
+      "label": "1. 样品瓶开盖与试管准备"
+    },
+    {
+      "id": "liquid",
+      "label": "2. 样品与稀释液加入T01"
+    },
+    {
+      "id": "mix",
+      "label": "3. 试管摇匀"
+    },
+    {
+      "id": "send",
+      "label": "4. 机械臂与滑台送样"
+    },
+    {
+      "id": "panel",
+      "label": "5. 点击面板并显示预设结果"
+    },
+    {
+      "id": "exception",
+      "label": "异常停止与人工复核",
+      "exception": true
+    }
+  ],
+  "parameters": {
+    "timeout_s": {
+      "type": "number",
+      "label": "单步等待上限",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "anchors": [
+        "单步等待上限"
+      ],
+      "draft_default": 30,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "sample_ml": {
+      "type": "number",
+      "label": "样品加液量",
+      "unit": "mL",
+      "minimum": 0.01,
+      "maximum": 100,
+      "anchors": [
+        "样品加液量"
+      ],
+      "draft_default": 1,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "diluent_ml": {
+      "type": "number",
+      "label": "稀释液加液量",
+      "unit": "mL",
+      "minimum": 0.01,
+      "maximum": 100,
+      "anchors": [
+        "稀释液加液量"
+      ],
+      "draft_default": 1,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "mix_s": {
+      "type": "number",
+      "label": "摇匀时长",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "anchors": [
+        "摇匀时长"
+      ],
+      "draft_default": 10,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "label": "接收清水台架测试任务",
+      "kind": "start",
+      "phase_id": "prepare",
+      "requires": [],
+      "next": "ready"
+    },
+    {
+      "id": "ready",
+      "label": "确认容器、附件、防护和物品编号",
+      "kind": "guard",
+      "phase_id": "prepare",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "wet_test_setup_ready",
+      "data_refs": [],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "bottle_pick"
+    },
+    {
+      "id": "bottle_pick",
+      "label": "夹取样品瓶",
+      "kind": "action",
+      "phase_id": "open",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "样品瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.bottle_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "bottle_move"
+    },
+    {
+      "id": "bottle_move",
+      "label": "将样品瓶移到A备料区开盖机瓶座",
+      "kind": "action",
+      "phase_id": "open",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "样品瓶"
+        },
+        "target_location_id": {
+          "value": "A备料区开盖机瓶座"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.bottle_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "bottle_place"
+    },
+    {
+      "id": "bottle_place",
+      "label": "将样品瓶放稳在A备料区开盖机瓶座",
+      "kind": "action",
+      "phase_id": "open",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "样品瓶"
+        },
+        "target_location_id": {
+          "value": "A备料区开盖机瓶座"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.bottle_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cap_open"
+    },
+    {
+      "id": "cap_open",
+      "label": "开盖机旋开样品瓶盖",
+      "kind": "action",
+      "phase_id": "open",
+      "requires": [],
+      "operation_id": "capper.meta.open",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.cap_open.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cap_open.control_profile_id"
+        },
+        "object_id": {
+          "value": "样品瓶"
+        }
+      },
+      "outputs": [
+        "opened"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "open_ok"
+    },
+    {
+      "id": "open_ok",
+      "label": "确认开盖成功，T01和稀释液瓶已准备好",
+      "kind": "guard",
+      "phase_id": "open",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "cap_open_and_tube_ready",
+      "data_refs": [
+        "cap_open.opened"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "pipette_pick"
+    },
+    {
+      "id": "pipette_pick",
+      "label": "夹取移液枪",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.pipette_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "sample_position"
+    },
+    {
+      "id": "sample_position",
+      "label": "移液枪对准样品瓶",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区样品瓶口"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.sample_position.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "sample_aspirate"
+    },
+    {
+      "id": "sample_aspirate",
+      "label": "从样品瓶吸液",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [
+        "sample_ml"
+      ],
+      "operation_id": "robot.meta.aspirate_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "移液枪"
+        },
+        "source_object_id": {
+          "value": "样品瓶"
+        },
+        "volume_ml": {
+          "parameter_ref": "sample_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.sample_aspirate.control_profile_id"
+        }
+      },
+      "outputs": [
+        "aspiration_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "sample_tube"
+    },
+    {
+      "id": "sample_tube",
+      "label": "移液枪对准T01",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区T01管口"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.sample_tube.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "sample_dispense"
+    },
+    {
+      "id": "sample_dispense",
+      "label": "向T01加入样品瓶中的清水",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [
+        "sample_ml"
+      ],
+      "operation_id": "robot.meta.dispense_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "移液枪"
+        },
+        "target_object_id": {
+          "value": "T01"
+        },
+        "volume_ml": {
+          "parameter_ref": "sample_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.sample_dispense.control_profile_id"
+        }
+      },
+      "outputs": [
+        "dispense_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "diluent_position"
+    },
+    {
+      "id": "diluent_position",
+      "label": "移液枪对准稀释液瓶",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区稀释液瓶口"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.diluent_position.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "diluent_aspirate"
+    },
+    {
+      "id": "diluent_aspirate",
+      "label": "从稀释液瓶吸液",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [
+        "diluent_ml"
+      ],
+      "operation_id": "robot.meta.aspirate_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "移液枪"
+        },
+        "source_object_id": {
+          "value": "稀释液瓶"
+        },
+        "volume_ml": {
+          "parameter_ref": "diluent_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.diluent_aspirate.control_profile_id"
+        }
+      },
+      "outputs": [
+        "aspiration_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "diluent_tube"
+    },
+    {
+      "id": "diluent_tube",
+      "label": "移液枪对准T01",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区T01管口"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.diluent_tube.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "diluent_dispense"
+    },
+    {
+      "id": "diluent_dispense",
+      "label": "向T01加入稀释液瓶中的清水",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [
+        "diluent_ml"
+      ],
+      "operation_id": "robot.meta.dispense_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "移液枪"
+        },
+        "target_object_id": {
+          "value": "T01"
+        },
+        "volume_ml": {
+          "parameter_ref": "diluent_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.diluent_dispense.control_profile_id"
+        }
+      },
+      "outputs": [
+        "dispense_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "pipette_home"
+    },
+    {
+      "id": "pipette_home",
+      "label": "移液枪回到固定座",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区移液枪座"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.pipette_home.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "pipette_release"
+    },
+    {
+      "id": "pipette_release",
+      "label": "放回移液枪",
+      "kind": "action",
+      "phase_id": "liquid",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "移液枪"
+        },
+        "target_location_id": {
+          "value": "A备料区移液枪座"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.pipette_release.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "sealed"
+    },
+    {
+      "id": "sealed",
+      "label": "等待人员安全停机后确认T01封盖，复位后继续",
+      "kind": "guard",
+      "phase_id": "mix",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "human_seal_confirmation",
+      "data_refs": [],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_mix_pick"
+    },
+    {
+      "id": "tube_mix_pick",
+      "label": "夹取T01",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_mix_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_mix_move"
+    },
+    {
+      "id": "tube_mix_move",
+      "label": "将T01移到A备料区摇匀器",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "target_location_id": {
+          "value": "A备料区摇匀器"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_mix_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_mix_place"
+    },
+    {
+      "id": "tube_mix_place",
+      "label": "将T01放稳在A备料区摇匀器",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "target_location_id": {
+          "value": "A备料区摇匀器"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_mix_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "mix_start"
+    },
+    {
+      "id": "mix_start",
+      "label": "启动T01摇匀",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [
+        "mix_s"
+      ],
+      "operation_id": "tube_mixer.meta.start",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.mix_start.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.mix_start.control_profile_id"
+        },
+        "object_id": {
+          "value": "T01"
+        },
+        "duration_seconds": {
+          "parameter_ref": "mix_s"
+        }
+      },
+      "outputs": [
+        "started"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "mix_status"
+    },
+    {
+      "id": "mix_status",
+      "label": "读取T01摇匀完成状态",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [],
+      "operation_id": "tube_mixer.meta.read_status",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.mix_status.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.mix_status.control_profile_id"
+        },
+        "object_id": {
+          "value": "T01"
+        }
+      },
+      "outputs": [
+        "completed"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "mix_done"
+    },
+    {
+      "id": "mix_done",
+      "label": "摇匀未完成则等待，超时停止复核",
+      "kind": "guard",
+      "phase_id": "mix",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "mixer_completed",
+      "data_refs": [
+        "mix_status.completed"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "mix_stop"
+    },
+    {
+      "id": "mix_stop",
+      "label": "停止摇匀器",
+      "kind": "action",
+      "phase_id": "mix",
+      "requires": [],
+      "operation_id": "tube_mixer.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.mix_stop.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.mix_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_pick"
+    },
+    {
+      "id": "tube_pick",
+      "label": "三爪夹夹取T01",
+      "kind": "action",
+      "phase_id": "send",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "slide"
+    },
+    {
+      "id": "slide",
+      "label": "滑台移动到B组装区",
+      "kind": "action",
+      "phase_id": "send",
+      "requires": [],
+      "operation_id": "linear_slide.meta.move",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.slide.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.slide.control_profile_id"
+        },
+        "target_location_id": {
+          "value": "B组装区"
+        }
+      },
+      "outputs": [
+        "arrived"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "slide_ready"
+    },
+    {
+      "id": "slide_ready",
+      "label": "滑台到位且试管夹持稳定才允许放样",
+      "kind": "guard",
+      "phase_id": "send",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "slide_arrived_and_grip_ok",
+      "data_refs": [
+        "slide.arrived"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_move"
+    },
+    {
+      "id": "tube_move",
+      "label": "T01移到模拟进样座",
+      "kind": "action",
+      "phase_id": "send",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "target_location_id": {
+          "value": "B组装区模拟进样座"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "tube_place"
+    },
+    {
+      "id": "tube_place",
+      "label": "T01放入模拟进样座",
+      "kind": "action",
+      "phase_id": "send",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "T01"
+        },
+        "target_location_id": {
+          "value": "B组装区模拟进样座"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.tube_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "panel_safe"
+    },
+    {
+      "id": "panel_safe",
+      "label": "确认T01放稳、机械臂退到已示教安全位",
+      "kind": "guard",
+      "phase_id": "panel",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "tube_seated_and_arm_clear",
+      "data_refs": [],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "click"
+    },
+    {
+      "id": "click",
+      "label": "固定式点击器点击面板指定位置",
+      "kind": "action",
+      "phase_id": "panel",
+      "requires": [],
+      "operation_id": "panel_clicker.meta.click",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.click.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.click.control_profile_id"
+        },
+        "target_control": {
+          "value": "模拟面板开始按钮"
+        }
+      },
+      "outputs": [
+        "clicked"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "shown"
+    },
+    {
+      "id": "shown",
+      "label": "确认模拟面板显示T01预设结果，不自动读取实测值",
+      "kind": "guard",
+      "phase_id": "panel",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "simulated_result_page_shown",
+      "data_refs": [
+        "click.clicked"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "complete"
+    },
+    {
+      "id": "complete",
+      "label": "本轮测试流程结束，尚未执行实机",
+      "kind": "end",
+      "phase_id": "panel",
+      "requires": []
+    },
+    {
+      "id": "review",
+      "label": "停止下发，人工检查后决定是否重新编排",
+      "kind": "end",
+      "phase_id": "exception",
+      "requires": []
+    }
+  ],
+  "limits": {
+    "on_error": "stop_and_request_review",
+    "on_timeout": "stop_and_request_review"
+  }
+}

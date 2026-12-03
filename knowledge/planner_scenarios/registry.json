@@ -127,6 +127,40 @@
         "handoff_required": false,
         "parameter_mode": "process"
       }
+    },
+    {
+      "id": "wet_detection_demo",
+      "name": "湿式检测清水测试",
+      "engine": "conditional",
+      "enabled": true,
+      "file": "knowledge/planner_scenarios/wet_detection_demo.json",
+      "routing_patterns": [
+        "湿式检测",
+        "清水前处理"
+      ],
+      "routing_exclusions": [
+        "粉末|颗粒|定量加料"
+      ],
+      "ui": {
+        "handoff_required": false,
+        "parameter_mode": "process"
+      }
+    },
+    {
+      "id": "wet_powder_demo",
+      "name": "湿式检测独立定量加料",
+      "engine": "conditional",
+      "enabled": true,
+      "file": "knowledge/planner_scenarios/wet_powder_demo.json",
+      "routing_patterns": [
+        "湿式检测.*(?:粉末|颗粒|定量加料)",
+        "独立定量加料"
+      ],
+      "routing_exclusions": [],
+      "ui": {
+        "handoff_required": false,
+        "parameter_mode": "process"
+      }
     }
   ]
 }

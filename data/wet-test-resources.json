@@ -1,0 +1,10 @@
+{
+  "resources": [
+    {
+      "id": "wet_test",
+      "name": "湿式检测台架",
+      "device_id": null,
+      "notice": "清水演示；夹具、坐标、滑台互锁和完成反馈未绑定，禁止下发实机。"
+    }
+  ]
+}

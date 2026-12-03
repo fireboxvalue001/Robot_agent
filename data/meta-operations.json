@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.9.1",
+  "schema_version": "1.10.0",
   "library_id": "autolab.vd10.meta_operations",
-  "updated_at": "2026-11-16T00:00:00Z",
+  "updated_at": "2026-12-03T00:00:00Z",
   "categories": [
     {
       "id": "instrument",
@@ -89,6 +89,31 @@
       "name": "索氏抽提器",
       "status": "interface_only",
       "description": "通过回流与虹吸完成抽提。下列为与本装置相关的机器人操作；加热和供水由各自设备控制。"
+    },
+    {
+      "id": "capper",
+      "name": "样品瓶开盖机",
+      "status": "interface_only"
+    },
+    {
+      "id": "tube_mixer",
+      "name": "试管摇匀器",
+      "status": "interface_only"
+    },
+    {
+      "id": "linear_slide",
+      "name": "机械臂直线滑台",
+      "status": "interface_only"
+    },
+    {
+      "id": "panel_clicker",
+      "name": "固定式面板点击器",
+      "status": "interface_only"
+    },
+    {
+      "id": "vibration_feeder",
+      "name": "振动送料装置",
+      "status": "interface_only"
     }
   ],
   "preconditions": [
@@ -11300,6 +11325,736 @@
         "hardware_binding": "pending"
       },
       "instrument_id": "extraction_heater"
+    },
+    {
+      "id": "capper.meta.open",
+      "version": "1.0.0",
+      "name": "开盖机旋开瓶盖",
+      "category": "instrument",
+      "description": "只执行开盖机旋开瓶盖这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "opened"
+        ],
+        "properties": {
+          "opened": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "capper.action.open",
+            "name": "开盖机旋开瓶盖",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "capper"
+    },
+    {
+      "id": "tube_mixer.meta.start",
+      "version": "1.0.0",
+      "name": "启动试管摇匀",
+      "category": "instrument",
+      "description": "只执行启动试管摇匀这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id",
+          "duration_seconds"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "duration_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "started"
+        ],
+        "properties": {
+          "started": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "tube_mixer.action.start",
+            "name": "启动试管摇匀",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id",
+              "duration_seconds": "inputs.duration_seconds"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "tube_mixer"
+    },
+    {
+      "id": "tube_mixer.meta.stop",
+      "version": "1.0.0",
+      "name": "停止试管摇匀",
+      "category": "instrument",
+      "description": "只执行停止试管摇匀这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "stopped"
+        ],
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "tube_mixer.action.stop",
+            "name": "停止试管摇匀",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "tube_mixer"
+    },
+    {
+      "id": "tube_mixer.meta.read_status",
+      "version": "1.0.0",
+      "name": "读取摇匀完成状态",
+      "category": "instrument",
+      "description": "只执行读取摇匀完成状态这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "completed"
+        ],
+        "properties": {
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "tube_mixer.action.read_status",
+            "name": "读取摇匀完成状态",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "tube_mixer"
+    },
+    {
+      "id": "linear_slide.meta.move",
+      "version": "1.0.0",
+      "name": "滑台移动至指定工位",
+      "category": "instrument",
+      "description": "只执行滑台移动至指定工位这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "target_location_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_location_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "arrived"
+        ],
+        "properties": {
+          "arrived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "linear_slide.action.move",
+            "name": "滑台移动至指定工位",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "target_location_id": "inputs.target_location_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "linear_slide"
+    },
+    {
+      "id": "panel_clicker.meta.click",
+      "version": "1.0.0",
+      "name": "固定式点击器单次点击",
+      "category": "instrument",
+      "description": "只执行固定式点击器单次点击这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "target_control"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_control": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "clicked"
+        ],
+        "properties": {
+          "clicked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "panel_clicker.action.click",
+            "name": "固定式点击器单次点击",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "target_control": "inputs.target_control"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "panel_clicker"
+    },
+    {
+      "id": "vibration_feeder.meta.feed",
+      "version": "1.0.0",
+      "name": "执行一次定量送料脉冲",
+      "category": "instrument",
+      "description": "只执行执行一次定量送料脉冲这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "duration_seconds"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "duration_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "fed"
+        ],
+        "properties": {
+          "fed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "vibration_feeder.action.feed",
+            "name": "执行一次定量送料脉冲",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "duration_seconds": "inputs.duration_seconds"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "vibration_feeder"
+    },
+    {
+      "id": "vibration_feeder.meta.stop",
+      "version": "1.0.0",
+      "name": "停止振动送料",
+      "category": "instrument",
+      "description": "只执行停止振动送料这一项动作；定位、等待和完成判断由流程独立安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "湿式检测最小实物测试方案（文字修订版）.docx",
+        "sections": [
+          "五项操作及验收条件"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "stopped"
+        ],
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "vibration_feeder.action.stop",
+            "name": "停止振动送料",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "wet_detection_demo",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "vibration_feeder"
     }
   ]
 }
