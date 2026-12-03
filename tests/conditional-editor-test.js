@@ -18,7 +18,7 @@ vm.runInContext(fs.readFileSync(path.join(root, "operation-display.js"), "utf8")
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/initialize\(\);\s*$/, ""), context);
 vm.runInContext("loadMetaOperationLibrary(library); renderAll = () => {}; showToast = () => {};", context);
 context.renderLibrary();
-assert.match(get("operation-library").innerHTML, /检测仪器元操作<\/span><span>35 项<\/span>/);
+assert.match(get("operation-library").innerHTML, /检测仪器元操作<\/span><span>43 项<\/span>/);
 get("library-search").value = "索氏抽提器";
 context.renderLibrary();
 assert.match(get("operation-library").innerHTML, /索氏抽提器<\/span><span>6 项关联/);

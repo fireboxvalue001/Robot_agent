@@ -78,7 +78,7 @@ class DeploymentAssetTests(unittest.TestCase):
                         raise
                     time.sleep(0.1)
             self.assertEqual(result["status"], "passed")
-            self.assertEqual(result["operations"], 101)
+            self.assertEqual(result["operations"], 109)
         finally:
             process.terminate()
             try:

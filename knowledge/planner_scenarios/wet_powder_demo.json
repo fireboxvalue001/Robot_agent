@@ -1,0 +1,398 @@
+{
+  "scenario_id": "wet_powder_demo",
+  "name": "湿式检测独立定量加料",
+  "knowledge_id": "autolab.planner.wet_powder_demo",
+  "version": "0.1.0",
+  "review_status": "draft",
+  "scope": "单瓶单管清水台架测试。粉末量取独立；不含真实检测、自动排管打码或自动纠错。",
+  "source": "湿式检测最小实物测试方案（文字修订版）.docx",
+  "entry": "start",
+  "resource_file": "data/wet-test-resources.json",
+  "phases": [
+    {
+      "id": "prepare",
+      "label": "任务准备"
+    },
+    {
+      "id": "powder",
+      "label": "独立定量加料测试"
+    },
+    {
+      "id": "exception",
+      "label": "异常停止与人工复核",
+      "exception": true
+    }
+  ],
+  "parameters": {
+    "timeout_s": {
+      "type": "number",
+      "label": "单步等待上限",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "anchors": [
+        "单步等待上限"
+      ],
+      "draft_default": 30,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "target_g": {
+      "type": "number",
+      "label": "目标加料质量",
+      "unit": "g",
+      "minimum": 0.01,
+      "maximum": 100,
+      "anchors": [
+        "目标加料质量"
+      ],
+      "draft_default": 1,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "tolerance_g": {
+      "type": "number",
+      "label": "加料允许误差",
+      "unit": "g",
+      "minimum": 0.01,
+      "maximum": 10,
+      "anchors": [
+        "加料允许误差"
+      ],
+      "draft_default": 0.1,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    },
+    "pulse_s": {
+      "type": "number",
+      "label": "单次送料时长",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 10,
+      "anchors": [
+        "单次送料时长"
+      ],
+      "draft_default": 0.5,
+      "draft_default_note": "台架编排示例值，按附件量程和容器容量核对；非实测数据。"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "label": "接收清水台架测试任务",
+      "kind": "start",
+      "phase_id": "prepare",
+      "requires": [],
+      "next": "ready"
+    },
+    {
+      "id": "ready",
+      "label": "确认容器、附件、防护和物品编号",
+      "kind": "guard",
+      "phase_id": "prepare",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "wet_test_setup_ready",
+      "data_refs": [],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_pick"
+    },
+    {
+      "id": "cup_pick",
+      "label": "夹取接料杯",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_move"
+    },
+    {
+      "id": "cup_move",
+      "label": "将接料杯移到C复称区电子秤",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "target_location_id": {
+          "value": "C复称区电子秤"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_place"
+    },
+    {
+      "id": "cup_place",
+      "label": "将接料杯放稳在C复称区电子秤",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "target_location_id": {
+          "value": "C复称区电子秤"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "empty_mass"
+    },
+    {
+      "id": "empty_mass",
+      "label": "记录空接料杯质量",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.empty_mass.device_id"
+        },
+        "object_id": {
+          "value": "接料杯"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.empty_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "feed"
+    },
+    {
+      "id": "feed",
+      "label": "执行一次送料脉冲",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [
+        "pulse_s"
+      ],
+      "operation_id": "vibration_feeder.meta.feed",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.feed.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.feed.control_profile_id"
+        },
+        "duration_seconds": {
+          "parameter_ref": "pulse_s"
+        }
+      },
+      "outputs": [
+        "fed"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "feed_stop"
+    },
+    {
+      "id": "feed_stop",
+      "label": "停止送料",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "vibration_feeder.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.feed_stop.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.feed_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "full_mass"
+    },
+    {
+      "id": "full_mass",
+      "label": "读取加料后质量",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "wet_test.full_mass.device_id"
+        },
+        "object_id": {
+          "value": "接料杯"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.full_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "mass_check"
+    },
+    {
+      "id": "mass_check",
+      "label": "核对实际加入量是否在目标误差范围内",
+      "kind": "guard",
+      "phase_id": "powder",
+      "requires": [
+        "timeout_s",
+        "target_g",
+        "tolerance_g"
+      ],
+      "check": {
+        "type": "mass_difference_within_tolerance",
+        "target_ref": "target_g",
+        "tolerance_ref": "tolerance_g"
+      },
+      "data_refs": [
+        "empty_mass.mass_g",
+        "full_mass.mass_g"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_return_pick"
+    },
+    {
+      "id": "cup_return_pick",
+      "label": "夹取接料杯",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_return_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_return_move"
+    },
+    {
+      "id": "cup_return_move",
+      "label": "将接料杯移到D归位区",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "target_location_id": {
+          "value": "D归位区"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_return_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "cup_return_place"
+    },
+    {
+      "id": "cup_return_place",
+      "label": "将接料杯放稳在D归位区",
+      "kind": "action",
+      "phase_id": "powder",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "接料杯"
+        },
+        "target_location_id": {
+          "value": "D归位区"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "wet_test.cup_return_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "complete"
+    },
+    {
+      "id": "complete",
+      "label": "本轮测试流程结束，尚未执行实机",
+      "kind": "end",
+      "phase_id": "powder",
+      "requires": []
+    },
+    {
+      "id": "review",
+      "label": "停止下发，人工检查后决定是否重新编排",
+      "kind": "end",
+      "phase_id": "exception",
+      "requires": []
+    }
+  ],
+  "limits": {
+    "on_error": "stop_and_request_review",
+    "on_timeout": "stop_and_request_review"
+  }
+}
