@@ -348,10 +348,21 @@ function buildLegacyMetaOperationLibrary() {
 }
 
 function bindStaticEvents() {
+  const handleRequirementJump = event => {
+    const trigger = event.target.closest?.("[data-flow-jump-kind]");
+    if (!trigger) return false;
+    event.preventDefault();
+    if (!jumpToConfiguredRequirement(trigger, latestConditionalWorkflow)) showToast("对应入口已更新，请重新生成流程后查看。");
+    return true;
+  };
   $("reasoning-trace")?.addEventListener("click", event => {
+    if (handleRequirementJump(event)) return;
     if (!event.target.closest?.("[data-retry-editor-validation]")) return;
     invalidateReasoningTrace("重新检查当前手工编辑草案。");
     renderAll();
+  });
+  $("reasoning-trace")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") handleRequirementJump(event);
   });
   $("clarification-checklist")?.addEventListener("click", (event) => {
     const methodAction = event.target.closest?.("[data-save-method-draft], [data-load-method-draft]");
@@ -1884,7 +1895,7 @@ function renderReasoningTrace() {
   const decisionClass = decision.status === "PHYSICAL_BLOCKED" ? "blocked" : decision.logical_executable ? "pass" :
     (decision.status === "ANALYZING" ? "pending" : "blocked");
   decisionNode.textContent = !conditionalEditorDirty && decision.logical_executable && latestConditionalWorkflow?.readiness?.draft_ready
-    ? latestConditionalWorkflow.external_modules?.length ? "流程草案已生成 · 外部模块待就绪" : "流程草案已生成 · 执行条件待就绪"
+    ? latestConditionalWorkflow.external_modules?.length ? "流程草案已生成" : "流程草案已生成 · 执行条件待就绪"
     : decisionLabels[decision.status] || decision.status || "未知状态";
   decisionNode.className = `trace-decision ${decisionClass}`;
 
@@ -2127,7 +2138,7 @@ function semanticStageStatus(validation) {
   if (!present) return {label: "待生成", tone: ""};
   if (conditionalEditorDirty) return {label: "待重新校验", tone: "warn"};
   if (validation.semanticReady) return latestConditionalWorkflow?.readiness
-    ? {label: latestConditionalWorkflow.external_modules?.length ? "草案已生成 · 外部模块待就绪" : "草案已生成 · 执行前待确认", tone: "warn"}
+    ? {label: latestConditionalWorkflow.external_modules?.length ? "草案已生成" : "草案已生成 · 执行前待确认", tone: "warn"}
     : {label: isDataCalculationOnly() ? "计算流程已匹配" : "匹配通过", tone: "pass"};
   const decision = latestReasoningTrace?.decision?.status;
   const fields = latestConditionalWorkflow?.clarifications || [];

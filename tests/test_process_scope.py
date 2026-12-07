@@ -54,7 +54,7 @@ class ProcessScopeTests(unittest.TestCase):
         result = self.plan("皮革抽提：只进行抽提后恒重")
         workflow = result["workflow_definition"]
         ids = {n["id"] for n in workflow["nodes"]}
-        self.assertEqual(result["status"], "needs_input")
+        self.assertEqual(result["status"], "logical_pass")
         self.assertIn("final_check", ids)
         self.assertIn("oven_safe_stop", ids)
         self.assertNotIn("content", ids)
@@ -62,7 +62,8 @@ class ProcessScopeTests(unittest.TestCase):
         self.assertNotIn("weighing_check", ids)
         self.assertNotIn("solvent_ml", workflow["parameters"])
         missing = {c["field"] for c in workflow["clarifications"] if c["kind"] == "parameter"}
-        self.assertIn("scope_ready_final", missing)
+        self.assertNotIn("scope_ready_final", missing)
+        self.assertIn("scope_ready_final", {c["field"] for c in workflow["pending_requirements"]})
         self.assertNotIn("bath_temperature_c", missing)
         self.assertNotIn("empty_threshold_mg", missing)
         self.assertFalse(any(c["kind"] == "method" for c in workflow["clarifications"]))
@@ -83,7 +84,10 @@ class ProcessScopeTests(unittest.TestCase):
         result = self.plan(text)
         self.assertEqual(result["status"], "logical_pass", result["issues"])
         self.assertFalse(result["execution_allowed"])
-        self.assertEqual(self.plan(text.replace("前置状态已确认：是", "前置状态已确认：否"))["status"], "conflict")
+        unconfirmed = self.plan(text.replace("前置状态已确认：是", "前置状态已确认：否"))
+        self.assertEqual(unconfirmed["status"], "logical_pass")
+        self.assertNotIn("scope_ready_final", unconfirmed["workflow_definition"]["parameters"])
+        self.assertFalse(unconfirmed["workflow_definition"]["readiness"]["execution_ready"])
 
     def test_every_registered_segment_is_valid_and_does_not_fall_back_to_full(self):
         for segment in self.catalog["segments"]:
@@ -160,7 +164,8 @@ class ProcessScopeTests(unittest.TestCase):
                 self.assertTrue({"cut", "weighing_check", "empty_check", "final_check", "content"}.isdisjoint(ids))
                 self.assertEqual(workflow["parameters"]["minimum_reflux_cycles"]["value"], 30)
                 missing = {i["field"] for i in workflow["clarifications"] if i["kind"] == "parameter"}
-                self.assertIn("scope_ready_extraction", missing)
+                self.assertNotIn("scope_ready_extraction", missing)
+                self.assertIn("scope_ready_extraction", {i["field"] for i in workflow["pending_requirements"]})
                 self.assertNotIn("solvent_ml", missing)
                 self.assertFalse(any(i["code"] in {"INVALID_WORKFLOW", "SCOPE_MODEL_ERROR"} for i in result["issues"]))
                 self.assertFalse(result["execution_allowed"])
@@ -175,10 +180,10 @@ class ProcessScopeTests(unittest.TestCase):
     def test_partial_phases_omit_original_numbers_but_full_template_keeps_them(self):
         partial = self.plan("对皮革样品进行油脂抽提，至少完成30次完整回流后停止加热。")
         phase = next(p for p in partial["workflow_definition"]["phases"] if p["id"] == "extraction")
-        self.assertEqual(phase["label"], "索氏抽提与独立工位计数")
+        self.assertEqual(phase["label"], "索氏抽提与回流计数")
         full = self.plan("皮革油脂索氏抽提完整流程")
         phase = next(p for p in full["workflow_definition"]["phases"] if p["id"] == "extraction")
-        self.assertEqual(phase["label"], "8. 索氏抽提与独立工位计数")
+        self.assertEqual(phase["label"], "8. 索氏抽提与回流计数")
 
     def test_reflux_is_intermediate_in_users_full_pipeline_sentence(self):
         text = "对皮革样品进行油脂抽提，至少完成30次完整回流后停止加热，冷却拆卸，再在原工位挥发去除二氯甲烷，之后烘干、冷却、称量并计算含量。"

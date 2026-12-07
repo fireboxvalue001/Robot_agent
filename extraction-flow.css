@@ -50,3 +50,8 @@
 .flow-validation-notice ul { padding-left:20px; font-size:12px; }
 .clarification-complete { color:#68d7a1; }
 .clarification-method-review { margin-top:14px; }
+.extraction-chart .flow-requirement { cursor:pointer; text-decoration:none; }
+.extraction-chart .flow-requirement text { fill:#ffd079; font-weight:700; text-decoration:underline; }
+.extraction-chart .flow-requirement-phase text { fill:#ffe1e6; }
+.extraction-chart .flow-requirement:hover text,.extraction-chart .flow-requirement:focus text { fill:#fff3d6; text-decoration-thickness:2px; }
+.flow-jump-target { outline:3px solid #ffc25a; outline-offset:5px; scroll-margin:90px; border-radius:5px; }

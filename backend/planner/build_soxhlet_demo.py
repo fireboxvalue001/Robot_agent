@@ -2,6 +2,7 @@
 import copy
 import json
 from pathlib import Path
+from .extraction_policy import apply_extraction_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 SID = 'soxhlet_simulation'
@@ -231,7 +232,7 @@ def build():
              'blocked_request_patterns': [{'pattern': '真实加热|使用二氯甲烷|真实检测|只(?:做|进行|计算)|仅(?:做|进行|计算)',
                                            'message': '本场景仅支持完整的清水无加热模拟任务；请明确选择相应实验室流程或重新登记局部任务。'}],
              'limits': {'on_error': 'stop_and_request_review', 'on_timeout': 'stop_and_request_review'}}
-    write('knowledge/planner_scenarios/soxhlet_simulation.json', scene)
+    write('knowledge/planner_scenarios/soxhlet_simulation.json', apply_extraction_policy(scene))
     write('data/soxhlet-simulation-resources.json', {'resources': [
         {'id': 'soxhlet_bench', 'name': '模拟油脂抽提台架（清水、无加热）', 'device_id': None,
          'notice': '设备、夹具、RFID标识、坐标、互锁与反馈均待现场绑定；模拟液转移不是实验室溶剂回收。',

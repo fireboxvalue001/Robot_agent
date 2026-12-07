@@ -16,7 +16,9 @@ for (const file of ['operation-display.js', 'extraction-flow.js', 'app.js']) {
 vm.runInContext('loadMetaOperationLibrary(library); renderAll = () => {}; showToast = () => {};', ctx);
 const params = Object.fromEntries(Object.entries(scene.parameters).filter(([,p]) => p.default !== undefined)
   .map(([key,p]) => [key,{value:p.default,label:p.label,unit:p.unit,source:'provided_document'}]));
-const definition = {...scene, resources:[], parameters:params, nodes:scene.nodes.map(n => ({...n,
+const definition = {...scene, resources:[], parameters:params,
+  clarifications:Object.entries(scene.parameters).filter(([k,p]) => !(k in params) && (!p.stage || p.stage==='planning'))
+    .map(([field,p])=>({...p,kind:'parameter',field,related_steps:[]})), nodes:scene.nodes.map(n => ({...n,
   arguments:n.input_bindings || {}, status:n.requires.some(k => !(k in params))?'needs_input':'covered', reason:'尚未执行',
   ...(n.operation_id ? {operation_version:byId.get(n.operation_id).version} : {})}))};
 const html = ctx.renderConfiguredWorkflow(definition);
@@ -27,6 +29,23 @@ assert(!html.includes('extraction-loop-arrow'), 'one-time range check must not b
 assert(html.includes('data-phase-edge="P09:finish"'));
 assert(html.includes('data-phase-edge="P09:range_review"'));
 const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>'));
+for (const forbidden of ['能力调用','项检查','定义已匹配','流程控制节点','待补信息见阶段详情','使用能力：','均质','示例量取样']) {
+  assert(!svg.includes(forbidden), `Main diagram must not include ${forbidden}`);
+}
+for (const text of ['搅拌均匀后取样','补加甲醇至100mL','最先流出的25mL','待填写：本次目标取样质量',
+  '停止计算，由人员确认取样和复测方法']) assert(svg.includes(text), text);
+assert(!svg.includes('待确认mL'));
+assert(svg.includes('class="flow-requirement flow-requirement-field"'));
+assert(svg.includes('data-flow-jump-field="sample_target_g"'));
+assert(svg.includes('data-flow-jump-field="methanol_ml"'));
+assert(!svg.includes('data-flow-jump-kind="external"'));
+assert(svg.includes('点击填写'));
+assert(!svg.includes('查看对接'));
+assert(!svg.includes('等待对照液配方和空白处理方法确认'));
+for (const link of svg.matchAll(/<a\b[^>]*class="flow-requirement[^>]*>([\s\S]*?)<\/a>/g)) {
+  assert(!link[1].includes('<rect'), 'parameter navigation must be inline text, not a second box');
+}
+assert(html.includes('参考文档阶段：样品预热、均质与示例量取样'), 'source titles remain traceable inside details');
 assert.equal((svg.match(/class="extraction-svg-title">P0[1-9]/g) || []).length,9);
 assert(!html.includes('否，返回'));
 assert(!html.includes('索氏'));
@@ -59,18 +78,33 @@ const staged = {...definition, parameters:stagedParams, clarifications:[], pendi
   readiness:{draft_ready:true,execution_ready:false,method_inputs_complete:false,method_revision:'test'},
   nodes:definition.nodes.map(n => ({...n, planning_blocked:false,
     status:n.requires.some(k => !(k in stagedParams))?'needs_input':'covered'}))};
+const stagedHtml = ctx.renderConfiguredWorkflow(staged);
+const stagedSvg = stagedHtml.slice(stagedHtml.indexOf('<svg'), stagedHtml.indexOf('</svg>'));
+assert(stagedSvg.includes('加入50mL甲醇'));
+assert(!stagedSvg.includes('待填写：'));
+assert(!stagedSvg.includes('data-flow-jump-kind="field"'));
+assert(!stagedSvg.includes('data-flow-jump-kind="external"'));
+assert(!stagedSvg.includes('等待加热和搅拌状态反馈'));
+const failedDiagram = ctx.renderConfiguredWorkflow({...staged,nodes:staged.nodes.map(n=>n.id==='ventilation'
+  ? {...n,status:'unsupported',reason:'接口停用'} : n)});
+assert(failedDiagram.includes('所需操作不可用：核对甲醇操作工位通风状态'));
+assert(failedDiagram.includes('stroke="#ff6b6b"'));
+assert(failedDiagram.includes('data-flow-jump-kind="phase"'));
 const grouped = ctx.renderConfiguredClarifications(staged);
 assert(!grouped.includes('方法信息（首次配置，可复用）'));
-assert(grouped.includes('外部模块对接状态'));
-assert(grouped.includes('非用户填报'));
+assert(!grouped.includes('外部模块对接状态'));
+assert(!grouped.includes('data-external-modules'));
+assert(!grouped.includes('data-deferred-requirements'));
 assert(!grouped.includes('data-extraction-field="dataset_id"'));
 assert(!grouped.includes('data-extraction-field="timeout_s"'));
 assert(!grouped.includes('data-extraction-field="retained_ml"'));
 for (const module of scene.external_modules) for (const field of module.parameter_fields) {
   assert(!grouped.includes(`data-extraction-field="${field}"`),field);
 }
-assert(grouped.includes('设备控制模块'));
-assert(grouped.includes('数据处理模块'));
+assert(!grouped.includes('设备控制模块'));
+assert(!grouped.includes('数据处理模块'));
+assert.equal(staged.external_modules.length,4,'hiding panels must not remove module contracts');
+assert(staged.pending_requirements.length>0,'execution requirements remain preserved');
 assert(!grouped.includes('data-save-method-draft'));
 ctx.receivePlannerResult({status:'success', workflow_definition:staged,
   reasoning_trace:{validation:{},decision:{logical_executable:true}}});

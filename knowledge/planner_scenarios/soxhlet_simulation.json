@@ -2,7 +2,7 @@
   "scenario_id": "soxhlet_simulation",
   "name": "模拟油脂抽提（索氏提取器）",
   "knowledge_id": "autolab.planner.soxhlet_simulation",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "review_status": "draft",
   "source": "用户提供的索氏提取器功能表及模拟油脂抽提说明",
   "scope": "完整的简化模拟流程，单套索氏提取器、清水和可装填小块；不加热、不用有机溶剂，不实施真实萃取或给出真实检测结果。需要实际实验室检测、局部流程或改变装置时，应重新明确场景，不自动套用本流程。",
@@ -12,108 +12,213 @@
     {
       "id": "prepare",
       "label": "本次模拟任务入口",
-      "control": true
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "使用清水和可装填小块，不启动真实加热"
+      }
     },
     {
       "id": "empty_weigh",
       "label": "1. 空提取瓶称量",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "称量空提取瓶，并保存本次读数"
+      }
     },
     {
       "id": "dose_liquid",
       "label": "2. 烧瓶加入模拟萃取液（清水）",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "按本次加液量向提取瓶加入清水，检查有无溢出"
+      }
     },
     {
       "id": "sample_weigh",
       "label": "3. 样品称量",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "称量待装填样品，并保存实际质量"
+      }
     },
     {
       "id": "load_thimble",
       "label": "4. 装入滤纸筒",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "将小块装入滤纸筒，确认装填完成"
+      }
     },
     {
       "id": "sample_dry",
       "label": "5. 模拟烘干除水",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "将滤纸筒放入模拟烘干箱，不启动加热"
+      }
     },
     {
       "id": "place_flask",
       "label": "6. 放置提取瓶",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "将提取瓶放稳在支撑底座上"
+      }
     },
     {
       "id": "install_tube",
       "label": "7. 安装索氏提取管",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "将索氏提取管连接到提取瓶，并固定稳妥"
+      }
     },
     {
       "id": "insert_thimble",
       "label": "8. 将滤纸筒放入索氏提取管",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "把滤纸筒放入索氏提取管的抽提室"
+      }
     },
     {
       "id": "install_condenser",
       "label": "9. 安装冷凝管",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "连接冷凝管与索氏提取管，并固定稳妥"
+      }
     },
     {
       "id": "check_assembly",
       "label": "10. 检查索氏提取器装配",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "检查玻璃接口、固定夹和冷却水管连接"
+      }
     },
     {
       "id": "cooling_water",
       "label": "11. 接通冷凝水（下进上出）",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "冷却水下口进入、上口流出，检查流通和泄漏"
+      }
     },
     {
       "id": "simulate_reflux",
       "label": "12. 模拟回流抽提（不加热）",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "仅验证模拟抽提状态，不启动加热或声称真实萃取"
+      }
     },
     {
       "id": "cool_disassemble",
       "label": "13. 温度确认与分件拆卸",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "确认可安全拆卸后，依次拆下冷凝管和提取管"
+      }
     },
     {
       "id": "recover_liquid",
       "label": "14. 回收模拟液（清水转移）",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "把提取瓶中的清水倒入回收杯，不代表溶剂回收"
+      }
     },
     {
       "id": "remove_sample",
       "label": "15. 取下样品包",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "取下样品包，移至指定位置"
+      }
     },
     {
       "id": "flask_dry",
       "label": "16. 模拟烘干提取瓶",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "将提取瓶放入模拟烘干箱，不启动加热"
+      }
     },
     {
       "id": "cool_weigh",
       "label": "17. 冷却称重",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "确认取放安全后称量提取瓶，保留实际读数"
+      }
     },
     {
       "id": "calculate_content",
       "label": "18. 计算演示含量",
-      "control": false
+      "control": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "使用本次称量数据作计算演示，不作为检测结果"
+      }
     },
     {
       "id": "finish",
       "label": "本次模拟任务结束",
-      "control": true
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "保存本次系统验证记录"
+      }
     },
     {
       "id": "exception",
       "label": "异常停止与人工复核",
       "control": true,
-      "exception": true
+      "exception": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止测试并保留记录，由人员检查"
+      }
     }
   ],
   "nodes": [
@@ -2456,7 +2561,9 @@
         "模拟液加液量"
       ],
       "draft_default": 20,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。",
+      "stage": "planning",
+      "parameter_role": "experiment_input"
     },
     "dry_s": {
       "type": "number",
@@ -2468,8 +2575,10 @@
       "anchors": [
         "模拟除水等待时长"
       ],
-      "draft_default": 5,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "simulation_control",
+      "source_policy": "external_module",
+      "instruction": "由模拟流程控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "flask_dry_s": {
       "type": "number",
@@ -2481,8 +2590,10 @@
       "anchors": [
         "模拟提取瓶烘干等待时长"
       ],
-      "draft_default": 5,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "simulation_control",
+      "source_policy": "external_module",
+      "instruction": "由模拟流程控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "reflux_s": {
       "type": "number",
@@ -2494,8 +2605,10 @@
       "anchors": [
         "模拟回流观察时长"
       ],
-      "draft_default": 10,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "simulation_control",
+      "source_policy": "external_module",
+      "instruction": "由模拟流程控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "interval_s": {
       "type": "number",
@@ -2507,8 +2620,10 @@
       "anchors": [
         "状态检查间隔"
       ],
-      "draft_default": 1,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "simulation_control",
+      "source_policy": "external_module",
+      "instruction": "由模拟流程控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "timeout_s": {
       "type": "number",
@@ -2520,8 +2635,10 @@
       "anchors": [
         "单步等待上限"
       ],
-      "draft_default": 30,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "simulation_control",
+      "source_policy": "external_module",
+      "instruction": "由模拟流程控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "cool_c": {
       "type": "number",
@@ -2533,8 +2650,10 @@
       "anchors": [
         "允许拆卸温度上限"
       ],
-      "draft_default": 30,
-      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+      "stage": "execution",
+      "provider": "equipment_safety",
+      "source_policy": "external_module",
+      "instruction": "由台架设备安全模块按确认的方法和设备配置提供，不由用户或AI填入。"
     }
   },
   "blocked_request_patterns": [
@@ -2546,5 +2665,35 @@
   "limits": {
     "on_error": "stop_and_request_review",
     "on_timeout": "stop_and_request_review"
-  }
+  },
+  "external_modules": [
+    {
+      "id": "simulation_control",
+      "label": "模拟流程控制模块",
+      "status": "pending",
+      "parameter_fields": [
+        "dry_s",
+        "flask_dry_s",
+        "reflux_s",
+        "interval_s",
+        "timeout_s"
+      ],
+      "responsibilities": [
+        "模拟步骤等待、检查间隔和安全超时",
+        "返回测试完成反馈，不表示真实烘干或回流"
+      ]
+    },
+    {
+      "id": "equipment_safety",
+      "label": "台架设备安全模块",
+      "status": "pending",
+      "parameter_fields": [
+        "cool_c"
+      ],
+      "responsibilities": [
+        "按测试台架配置提供拆卸条件",
+        "保留温度和无压力检查，不从用户文字判定可拆卸"
+      ]
+    }
+  ]
 }

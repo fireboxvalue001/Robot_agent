@@ -87,8 +87,9 @@ class DeploymentAssetTests(unittest.TestCase):
                     self.assertIn(policy, response.headers.get("Cache-Control", ""), path)
                     if path == "/":
                         html = response.read().decode("utf-8")
-                        self.assertIn("app.js?v=68", html)
-                        self.assertIn("extraction-flow.js?v=17", html)
+                        self.assertIn("app.js?v=70", html)
+                        self.assertIn("extraction-flow.js?v=21", html)
+                        self.assertIn("extraction-flow.css?v=9", html)
             request = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/planner/editor/validate",
                 data=json.dumps({"revision": 7, "steps": []}).encode(),

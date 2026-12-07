@@ -2,7 +2,7 @@
   "scenario_id": "huajiao_madu_detection",
   "name": "花椒麻度检测（紫外分光光度法）",
   "knowledge_id": "autolab.planner.huajiao_madu_detection",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "review_status": "draft",
   "source": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
   "entry": "start",
@@ -738,7 +738,7 @@
     },
     {
       "id": "homogenize_start",
-      "label": "启动原样均质搅拌",
+      "label": "搅拌原样，使样品均匀",
       "kind": "action",
       "phase_id": "P04",
       "requires": [],
@@ -758,7 +758,7 @@
         "running"
       ],
       "display": {
-        "title": "启动原样均质搅拌"
+        "title": "搅拌原样，使样品均匀"
       },
       "on_error": "stop_stirrer",
       "on_timeout": "stop_stirrer",
@@ -2464,103 +2464,154 @@
   "phases": [
     {
       "id": "P01",
-      "label": "P01 准备标准品、甲醇与待测样品",
+      "label": "P01 准备样品、甲醇和检测对照材料",
+      "document_label": "准备标准品、甲醇与待测样品",
       "document_step_id": "P01",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "核对物料，并确认甲醇操作工位通风正常",
+        "pending_note": "等待通风与现场安全条件确认"
       }
     },
     {
       "id": "P02",
-      "label": "P02 制备系列标准液与甲醇空白对照",
+      "label": "P02 配制已知浓度的对照液，准备空白对照",
+      "document_label": "制备系列标准液与甲醇空白对照",
       "document_step_id": "P02",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "标准液用于浓度对照；空白对照不加样品",
+        "pending_note": "等待对照液配方和空白处理方法确认"
       }
     },
     {
       "id": "P03",
-      "label": "P03 使用甲醇空白建立标准曲线及回归方程",
+      "label": "P03 测量对照液，建立浓度换算关系",
+      "document_label": "使用甲醇空白建立标准曲线及回归方程",
       "document_step_id": "P03",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "用标准液的浓度和吸光度建立标准曲线",
+        "pending_note": "等待对照液实测数据和检测条件确认"
       }
     },
     {
       "id": "P04",
-      "label": "P04 样品预热、均质与示例量取样",
+      "label": "P04 加热并搅拌均匀后取样",
+      "document_label": "样品预热、均质与示例量取样",
       "document_step_id": "P04",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "{{preheat_c}}℃水浴至清澈透明，搅拌均匀后按本次目标质量取样",
+        "pending_note": "等待加热和搅拌状态反馈"
       }
     },
     {
       "id": "P05",
-      "label": "P05 称量并记录样品实际重量m",
+      "label": "P05 称量并记录实际样品质量",
+      "document_label": "称量并记录样品实际重量m",
       "document_step_id": "P05",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "加样后总质量减去空瓶质量，得到实际取样质量",
+        "pending_note": "等待称量设备反馈"
       }
     },
     {
       "id": "P06",
-      "label": "P06 甲醇提取、搅拌、冷却与定容",
+      "label": "P06 加入甲醇提取，冷却后补足体积",
+      "document_label": "甲醇提取、搅拌、冷却与定容",
       "document_step_id": "P06",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "加入{{methanol_ml}}mL甲醇，在{{extract_c}}℃搅拌20分钟\n冷却至室温后，补加甲醇至{{primary_ml}}mL",
+        "pending_note": "等待控温、搅拌反馈及首次补足体积的方法确认",
+        "subtitle_without_parameters": "按本次确认量加入甲醇，在40℃搅拌20分钟\n冷却至室温后，补加甲醇至100mL"
       }
     },
     {
       "id": "P07",
-      "label": "P07 过滤、弃初滤液与二次定容",
+      "label": "P07 过滤提取液，取少量滤液稀释",
+      "document_label": "过滤、弃初滤液与二次定容",
       "document_step_id": "P07",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "弃去最先流出的{{discard_ml}}mL滤液\n取后续{{aliquot_ml}}mL滤液，补加甲醇至{{secondary_ml}}mL",
+        "pending_note": "等待过滤接液和移液操作就绪"
       }
     },
     {
       "id": "P08",
-      "label": "P08 紫外检测并读取样品吸光度",
+      "label": "P08 用紫外分光光度计测量样品",
+      "document_label": "紫外检测并读取样品吸光度",
       "document_step_id": "P08",
       "control": false,
       "diagram": {
-        "preserve_title": true
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "先用空白对照设置参比，再在{{sample_nm}}nm读取样品吸光度",
+        "pending_note": "等待空白处理方法和仪器测量就绪"
       }
     },
     {
       "id": "P09",
-      "label": "P09 吸光度范围判断与含量计算",
+      "label": "P09 判断读数范围并计算麻味素含量",
+      "document_label": "吸光度范围判断与含量计算",
       "document_step_id": "P09",
       "control": false,
       "diagram": {
-        "preserve_title": true,
         "shape": "condition",
-        "subtitle": "范围内：计算；超范围：人工处理",
-        "next_label": "是"
+        "subtitle": "吸光度{{abs_min}}～{{abs_max}}且读数有效：计算含量",
+        "next_label": "是",
+        "preserve_title": true,
+        "user_facing": true,
+        "pending_note": "等待实测读数和含量换算方法确认"
       }
     },
     {
       "id": "finish",
       "label": "检测流程结束，结果待核验",
-      "control": true
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "保留检测结果、单位和测量记录"
+      }
     },
     {
       "id": "range_review",
       "label": "吸光度超范围：人工确认取样与复测方案",
-      "control": true
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止计算，由人员确认取样和复测方法"
+      }
     },
     {
       "id": "exception",
       "label": "异常停机与人工复核",
       "control": true,
-      "exception": true
+      "exception": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止搅拌与加热，保留记录并人工检查"
+      }
     }
   ],
   "resource_file": "data/huajiao-resources.json",

@@ -189,6 +189,27 @@ class HuajiaoWorkflowTests(unittest.TestCase):
         self.assertEqual(self.plan(extra='；吸光度下限：0.8')['status'], 'conflict')
         self.assertEqual(self.plan(extra='；甲醇提取搅拌时长：20分钟')['workflow_definition']['parameters']['extract_s']['value'], 1200)
 
+    def test_user_facing_phases_keep_source_titles_and_registered_capabilities(self):
+        wf = self.plan()['workflow_definition']
+        for phase in wf['phases']:
+            self.assertTrue(phase['diagram']['user_facing'])
+            self.assertTrue(phase['diagram']['subtitle'])
+            if phase.get('document_step_id'):
+                self.assertTrue(phase['document_label'])
+                self.assertTrue(phase['diagram']['pending_note'])
+        phases = {p['id']: p for p in wf['phases']}
+        self.assertIn('搅拌均匀', phases['P04']['label'])
+        self.assertIn('均质', phases['P04']['document_label'])
+        self.assertIn('补加甲醇', phases['P06']['diagram']['subtitle'])
+        self.assertEqual(phases['P09']['diagram']['shape'], 'condition')
+        with (ROOT / 'data/meta-operations.json').open(encoding='utf-8') as stream:
+            operations = {o['id']: o for o in json.load(stream)['meta_operations']}
+        for node in wf['nodes']:
+            if node.get('operation_id'):
+                self.assertIn(node['operation_id'], operations)
+                self.assertEqual(node['operation_version'], operations[node['operation_id']]['version'])
+        self.assertFalse(wf['execution_allowed'])
+
     def test_ai_uses_same_registered_definition(self):
         class Model:
             def generate(self, messages, **kwargs):

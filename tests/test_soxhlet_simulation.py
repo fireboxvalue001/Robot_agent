@@ -10,7 +10,7 @@ class SoxhletSimulationTests(unittest.TestCase):
     def plan(self, complete=False, model=None, text='进行模拟油脂抽提完整流程'):
         config = load_config('soxhlet_simulation')
         if complete:
-            text += '；' + '；'.join(f"{p['label']}：{p['draft_default']}{p['unit']}" for p in config['parameters'].values())
+            text += '；' + '；'.join(f"{p['label']}：{p['draft_default']}{p['unit']}" for p in config['parameters'].values() if 'draft_default' in p)
         return plan_conditional(PlannerRequest(scenario_id='soxhlet_simulation', text=text,
             knowledge_mode='demo', model_mode='deepseek' if model else 'deterministic'), model)
 

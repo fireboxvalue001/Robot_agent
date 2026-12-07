@@ -26,10 +26,10 @@ function renderConfiguredClarifications(definition, section = "planning") {
     ? renderConfiguredClarifications({clarifications: definition.method_fields, scenario_id: definition.scenario_id}, "method") : "";
   const deferred = (definition.pending_requirements || []).filter(item => ["execution", "runtime"].includes(item.stage));
   const modules = definition.external_modules || [];
-  const deferredPanel = modules.length ? `<details class="clarification-checklist-details" data-external-modules><summary class="clarification-checklist-heading"><strong>外部模块对接状态</strong><span>${modules.length} 个模块 · 非用户填报 · 点击展开</span></summary><div class="clarification-checklist-body"><p>本界面负责实验目标与流程编排。具体设备和方法细节由对应模块提供，当前接口待对接；未返回有效配置、数据和就绪反馈前，相关步骤不能执行。</p>${modules.map(module => `<article><b>${esc(module.label)}：待对接</b><ul>${module.responsibilities.map(item => `<li>${esc(item)}</li>`).join("")}</ul></article>`).join("")}</div></details>`
-    : deferred.length ? `<details class="clarification-checklist-details"><summary class="clarification-checklist-heading"><strong>设备配置与运行数据</strong><span>${deferred.length} 项 · 无需在此填写 · 点击展开</span></summary><div class="clarification-checklist-body"><p>这些信息不阻断流程草案。执行前从设备配置取得等待上限、检查间隔和接液量；测量数据由执行反馈或有效数据导入提供，不自动编造。</p>${deferred.map(item => `<article><b>${item.stage === "runtime" ? "运行时提供" : "设备配置"}：${esc(item.label)}</b><p>${esc(item.instruction)}</p></article>`).join("")}</div></details>` : "";
+  const deferredPanel = modules.length ? ""
+    : deferred.length ? `<details class="clarification-checklist-details" data-deferred-requirements><summary class="clarification-checklist-heading"><strong>设备配置与运行数据</strong><span>${deferred.length} 项 · 无需在此填写 · 点击展开</span></summary><div class="clarification-checklist-body"><p>这些信息不阻断流程草案。执行前从设备配置取得等待上限、检查间隔和接液量；测量数据由执行反馈或有效数据导入提供，不自动编造。</p>${deferred.map(item => `<article><b>${item.stage === "runtime" ? "运行时提供" : "设备配置"}：${esc(item.label)}</b><p>${esc(item.instruction)}</p></article>`).join("")}</div></details>` : "";
   const prerequisites = (definition.usage_prerequisites || []).length ? `<details class="clarification-checklist-details clarification-method-review"><summary class="clarification-checklist-heading"><strong>流程使用前提与注意事项</strong><span>不阻断编排 · 点击展开</span></summary><div class="clarification-checklist-body">${definition.usage_prerequisites.map(item => `<article><b>${esc(item.label)}</b><p>${esc(item.instruction)}</p>${item.checks?.length ? `<ul>${item.checks.map(check => `<li>${esc(check)}</li>`).join("")}</ul>` : ""}</article>`).join("")}</div></details>` : "";
-  if (!entries.length) return `<p class="clarification-complete">${modules.length ? "本次实验输入已补齐；外部模块仍待对接与反馈，不代表可以执行。" : definition.readiness ? "本次实验输入已补齐；方法、设备配置与运行数据仍需就绪，不代表可以执行。" : "本次没有待补参数；设备与现场条件仍需独立确认。"}</p>` + prerequisites + methodPanel + deferredPanel;
+  if (!entries.length) return `<p class="clarification-complete">${modules.length ? "本次实验输入已补齐；设备执行仍需独立确认。" : definition.readiness ? "本次实验输入已补齐；方法、设备配置与运行数据仍需就绪，不代表可以执行。" : "本次没有待补参数；设备与现场条件仍需独立确认。"}</p>` + prerequisites + methodPanel + deferredPanel;
   return `<details class="clarification-checklist-details${methodSection ? ' clarification-method-config' : ''}"><summary class="clarification-checklist-heading"><strong>${methodSection ? "方法信息（首次配置，可复用）" : "本次需要补充什么"}</strong><span>${methodSection ? `${parameters.filter(item => item.current_value !== undefined).length}/${parameters.length} 项已填写 · 不阻断草案` : `${parameters.length} 项参数 · ${blockers.length} 项其他待处理`} · 点击展开</span></summary><div class="clarification-checklist-body">
     <p>${methodSection ? "填写实际方法说明，不需要编造方案编号。可保存到当前浏览器并在相同场景手动复用；只是编排填写内容，不代表方法已审核或已绑定执行接口。" : "可以直接填写或选择草案默认值，检查后再应用。默认值仅用于快速完善编排草案，不代表方法已审核、设备已就绪或已获得实测数据。"}</p>
     ${methodSection ? '<div class="clarification-checklist-actions"><button class="button" type="button" data-save-method-draft>保存方法填写内容</button><button class="button" type="button" data-load-method-draft>复用上次方法填写内容</button></div>' : ""}
@@ -51,6 +51,27 @@ function renderConfiguredClarifications(definition, section = "planning") {
         ${hasDefault ? `<small>草案默认值：${esc(item.draft_default)} ${esc(item.unit || "")}；${esc(item.draft_default_note || "需核对后使用")}</small>` : ""}
         <small>文字填写格式：${esc(item.format)}</small></label>`;
     }).join("")}</div><div class="clarification-checklist-actions"><button class="button primary" type="button" data-apply-extraction-fields>应用已填写项并重新编排</button><small>点击应用才提交；已提交内容如需更改，请修改主输入中对应值，避免出现冲突。不代替方法审批和物理条件确认。</small></div>` : ""}</div></details>${prerequisites}${methodPanel}${deferredPanel}`;
+}
+
+function jumpToConfiguredRequirement(trigger, definition, root = document) {
+  const { flowJumpKind: kind, flowJumpField: field, flowJumpPhase: phase } = trigger.dataset;
+  const checklist = root.getElementById("clarification-checklist");
+  let target;
+  if (kind === "field") {
+    target = [...(checklist?.querySelectorAll("[data-extraction-field]") || [])].find(input => input.dataset.extractionField === field);
+  } else if (kind === "phase") {
+    target = [...root.querySelectorAll("[data-phase-details]")].find(item => item.dataset.phaseDetails === phase);
+  }
+  if (!target) return false;
+  for (let parent = target; parent; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") parent.open = true;
+  }
+  for (const old of root.querySelectorAll(".flow-jump-target")) old.classList.remove("flow-jump-target");
+  target.classList.add("flow-jump-target");
+  if (kind !== "field") target.setAttribute("tabindex", "-1");
+  target.scrollIntoView({ block: "center", inline: "nearest" });
+  target.focus({ preventScroll: true });
+  return true;
 }
 
 function configuredMethodDraft(container, definition, storage, mode) {
@@ -98,11 +119,12 @@ function renderConfiguredWorkflow(definition) {
   const esc = extractionEscape;
   const pendingLabels = new Map([...(definition.clarifications || []), ...(definition.pending_requirements || [])].map(f => [f.field, f.label]));
   const phaseItems = [...groups].filter(([, nodes]) => nodes.length).map(([phaseId, nodes]) => {
-    const phase = definition.phases?.find(item => item.id === phaseId)?.label || "流程步骤";
+    const phaseConfig = definition.phases?.find(item => item.id === phaseId);
+    const phase = phaseConfig?.label || "流程步骤";
     const missing = nodes.filter((node) => node.status !== "covered");
     const loops = nodes.filter((node) => node.kind === "loop_check");
-    return `<details class="extraction-phase"><summary><b>${esc(phase)}</b><span>${nodes.length} 步 · ${missing.length ? `${missing.length} 处待处理` : "定义已匹配"}${loops.length ? " · 含恒重循环" : ""}</span></summary>
-      <div class="extraction-node-list">${nodes.map((node) => {
+    return `<details class="extraction-phase" data-phase-details="${esc(phaseId)}"><summary><b>${esc(phase)}</b><span>${nodes.length} 步 · ${missing.length ? `${missing.length} 处待处理` : "定义已匹配"}${loops.length ? " · 含恒重循环" : ""}</span></summary>
+      <div class="extraction-node-list">${phaseConfig?.document_label ? `<p>参考文档阶段：${esc(phaseConfig.document_label)}</p>` : ""}${nodes.map((node) => {
         const call = OperationDisplay.describe({ label: node.label, capabilityName: node.operation_name,
           display: node.display, bindings: node.arguments || node.input_bindings, parameters: definition.parameters });
         const isCheck = ["loop_check", "decision", "guard"].includes(node.kind);
@@ -130,10 +152,10 @@ function renderConfiguredWorkflow(definition) {
   const scopeNotice = scope?.mode === "needs_selection"
     ? '<p class="chip chip-warning">尚未确定本次操作范围，请在C1待补清单中选择；当前不会生成完整实验流程。</p>' : "";
   return `<div class="extraction-workflow">${scopeNotice}
-    ${definition.readiness ? `<p class="chip chip-warning">${definition.external_modules?.length ? "当前展示完整流程草案。标记节点等待外部模块就绪，不需要在此填写设备内部参数，不能据此执行设备。" : "当前展示完整流程草案。标记节点仍需方法、设备配置或运行数据就绪，不能据此执行设备。"}</p>` : ""}
+    ${definition.readiness ? `<p class="chip chip-warning">${definition.external_modules?.length ? "当前为流程草案，不代表已执行或可直接执行设备。" : "当前展示完整流程草案。标记节点仍需方法、设备配置或运行数据就绪，不能据此执行设备。"}</p>` : ""}
     ${Object.values(definition.parameters || {}).some(item => item.source === "draft_default") ? '<p class="chip chip-warning">本流程含编排草案默认值，使用前需按设备与方法核对；不可据此直接实机执行。</p>' : ""}
     ${renderConfiguredDiagram(groups, definition)}
-    <details><summary>展开各阶段的单步动作、参数和分支</summary><div class="extraction-overview">${phaseItems}</div></details><details><summary>待绑定的设备与执行配置</summary>${definition.resources.map((resource) => `<p>${esc(resource.name || resource.id)}：${resource.type === "screen_adapter_profile" ? esc(resource.notice) : `${esc(resource.device_id || "设备待绑定")} / ${esc(resource.location_id || "位置待登记")}`}</p>`).join("")}</details>
+    <details><summary>展开各阶段的单步动作、参数和分支</summary><div class="extraction-overview">${phaseItems}</div></details>${definition.external_modules?.length ? "" : `<details><summary>待绑定的设备与执行配置</summary>${definition.resources.map((resource) => `<p>${esc(resource.name || resource.id)}：${resource.type === "screen_adapter_profile" ? esc(resource.notice) : `${esc(resource.device_id || "设备待绑定")} / ${esc(resource.location_id || "位置待登记")}`}</p>`).join("")}</details>`}
     <details><summary>结构化流程定义（交接用）</summary><pre>${esc(JSON.stringify(definition, null, 2))}</pre></details></div>`;
 }
 
@@ -152,6 +174,7 @@ function renderConfiguredDiagram(groups, definition) {
   for (const [phaseId, phaseNodes] of phases) {
     const config = configs.get(phaseId) || {label:"流程步骤"};
     const diagram = config.diagram || {};
+    const userFacing = diagram.user_facing === true;
     const combined = combinedInto.get(diagram.combine_with) === phaseId;
     const nodes = combined ? [...phaseNodes, ...groups.get(diagram.combine_with)] : phaseNodes;
     const combinedLabel = diagram.combined_label || config.label;
@@ -160,39 +183,67 @@ function renderConfiguredDiagram(groups, definition) {
     const loop = diagram.shape === "decision" || Boolean(loopNode);
     const condition = diagram.shape === "condition";
     const missing = nodes.filter((node) => node.status !== "covered").length;
-    const color = missing ? "#e6c15a" : "#4dcd9c";
+    const unsupported = nodes.filter(node => node.status === "unsupported");
     const actions = nodes.filter(node => node.operation_id);
     const singleCall = actions.length === 1 ? OperationDisplay.describe({ label: actions[0].label, capabilityName: actions[0].operation_name,
       display: actions[0].display, bindings: actions[0].arguments || actions[0].input_bindings, parameters: definition.parameters }) : null;
     const checkCount = nodes.filter(node => ["guard", "decision", "loop_check"].includes(node.kind)).length;
     const heading = singleCall && actions[0].display?.title && !diagram.preserve_title
       ? `${phase.match(/^\d+\.\s*/)?.[0] || ""}${singleCall.title}` : phase;
-    const titleLines = OperationDisplay.wrap(heading);
-    const capabilityLines = singleCall?.capabilityName ? OperationDisplay.wrap(`使用能力：${singleCall.capabilityName}`) : [];
+    const titleLines = OperationDisplay.wrap(heading, userFacing && (loop || condition) ? 18 : 24);
+    const capabilityLines = !userFacing && singleCall?.capabilityName ? OperationDisplay.wrap(`使用能力：${singleCall.capabilityName}`) : [];
     const functionLines = (diagram.functions || []).flatMap(label => OperationDisplay.wrap(label));
-    const height = loop || condition ? 108 : Math.max(68, (titleLines.length + capabilityLines.length + functionLines.length + 1) * 21 + 24);
+    const subtitleTemplate = userFacing && diagram.subtitle_without_parameters && [...(diagram.subtitle || "").matchAll(/\{\{([a-z0-9_]+)\}\}/g)].some(match => definition.parameters[match[1]]?.value === undefined)
+      ? diagram.subtitle_without_parameters : diagram.subtitle;
+    const subtitle = subtitleTemplate ? subtitleTemplate.replace(/\{\{([a-z0-9_]+)\}\}/g, (_, key) => {
+      const parameter = definition.parameters[key];
+      const value = parameter?.value;
+      if (value !== undefined) return String(value);
+      return "待确认";
+    }) : userFacing ? "" : `${actions.length ? `${actions.length}次能力调用 · ${checkCount}项检查` : `${nodes.length}个流程控制节点`} · ${missing ? `${missing}处待补充` : "定义已匹配"}`;
+    const fields = (definition.clarifications || []).filter(field => field.kind === "parameter" && nodes.some(node => node.requires?.includes(field.field)));
+    const color = userFacing ? unsupported.length ? "#ff6b6b" : fields.length ? "#e6c15a" : missing ? "#75879f" : "#4dcd9c"
+      : missing ? "#e6c15a" : "#4dcd9c";
+    const pendingText = !userFacing || !missing ? "" : unsupported.length
+      ? `所需操作不可用：${unsupported.map(node => node.label).join("、")}`
+      : fields.length ? `待填写：${fields.map(field => field.label).join("、")}`
+      : "";
+    const subtitleLines = userFacing ? OperationDisplay.wrap(subtitle, loop || condition ? 22 : 28) : [subtitle];
+    const notices = !pendingText ? [] : unsupported.length ? [{ kind: "phase", text: pendingText, action: "查看问题" }]
+      : fields.map(field => ({ kind: "field", field: field.field, text: `待填写：${field.label}`, action: "点击填写" }));
+    for (const notice of notices) {
+      notice.lines = OperationDisplay.wrap(`${notice.text}（${notice.action}）`, loop || condition ? 20 : 26);
+    }
+    const lines = [...titleLines, ...capabilityLines, ...functionLines, ...subtitleLines];
+    const lineCount = lines.length + notices.reduce((sum, notice) => sum + notice.lines.length, 0);
+    const height = userFacing ? loop || condition ? Math.max(168, lineCount * 36 + 32) : Math.max(80, lineCount * 21 + 30)
+      : loop || condition ? 108 : Math.max(68, (titleLines.length + capabilityLines.length + functionLines.length + 1) * 21 + 24);
     const middle = y + height / 2;
     positions.set(phaseId, {top:y, bottom:y+height, middle});
-    shapes += `<g><title>${esc(phase)}：${missing ? `${missing}个节点待补充` : "逻辑定义已匹配，尚未执行"}</title>`;
+    shapes += `<g data-phase-id="${esc(phaseId)}"><title>${esc(phase)}：${userFacing ? esc([subtitle, pendingText].filter(Boolean).join("；")) : missing ? `${missing}个节点待补充` : "逻辑定义已匹配，尚未执行"}</title>`;
     shapes += loop || condition
       ? `<polygon points="410,${y} 610,${middle} 410,${y + height} 210,${middle}" fill="#28243f" stroke="${color}"/>`
       : `<rect x="210" y="${y}" width="400" height="${height}" rx="8" fill="#1d2b35" stroke="${color}"/>`;
-    const subtitle = diagram.subtitle ? diagram.subtitle.replace(/\{\{([a-z0-9_]+)\}\}/g, (_, key) => definition.parameters[key]?.value ?? "待确认")
-      : `${actions.length ? `${actions.length}次能力调用 · ${checkCount}项检查` : `${nodes.length}个流程控制节点`} · ${missing ? `${missing}处待补充` : "定义已匹配"}`;
-    if (loop || condition) {
+    if ((loop || condition) && !userFacing) {
       shapes += `<text x="410" y="${middle - 7}" class="extraction-svg-title">${esc(phase)}</text><text x="410" y="${middle + 16}">${esc(subtitle)}</text>`;
     } else {
-      const lines = [...titleLines, ...capabilityLines, ...functionLines, subtitle];
-      const firstY = middle - (lines.length - 1) * 10.5;
+      const firstY = middle - (lineCount - 1) * 10.5;
       shapes += lines.map((line, index) => `<text x="410" y="${firstY + index * 21}"${index < titleLines.length ? ' class="extraction-svg-title"' : ""}>${esc(line)}</text>`).join("");
+    }
+    let noticeY = middle - (lineCount - 1) * 10.5 + lines.length * 21;
+    for (const notice of notices) {
+      const href = notice.kind === "phase" ? "#reasoning-trace" : "#clarification-checklist";
+      shapes += `<a href="${href}" tabindex="0" class="flow-requirement flow-requirement-${notice.kind}" data-flow-jump-kind="${notice.kind}" data-flow-jump-phase="${esc(phaseId)}"${notice.field ? ` data-flow-jump-field="${esc(notice.field)}"` : ""} aria-label="${esc(notice.text + '，' + notice.action)}">${notice.lines.map((line,index) => `<text x="410" y="${noticeY + index * 21}">${esc(line)}</text>`).join("")}</a>`;
+      noticeY += notice.lines.length * 21;
     }
     shapes += "</g>";
     if (loop) {
       const limit = definition.parameters[diagram.limit_ref || loopNode?.max_iterations_ref]?.value;
       const repeatLines = diagram.repeat_lines || ["否：返回重试"];
       edges += `<path d="M210 ${middle} H65 V${y - 24} H410" stroke="#d2def2" stroke-width="2.3" stroke-dasharray="5 4"/><path d="M410 ${y - 24} V${y - 18}" stroke="#d2def2" stroke-width="2.3"/><polygon class="extraction-loop-arrow" points="402,${y - 18} 418,${y - 18} 410,${y - 2}" fill="#d2def2" stroke="none"/>${repeatLines.map((line, index) => `<text x="125" y="${middle - 9 + index * 20}">${esc(line)}</text>`).join("")}`;
-      shapes += `<text x="742" y="${middle - 8}">循环上限：${limit || "待补充"}${limit ? "次" : ""}</text><text x="742" y="${middle + 14}">达到上限 → 停止复核</text>`;
-    } else if (missing) shapes += `<text x="740" y="${middle + (condition ? 30 : 0)}" fill="#efcf7b">待补信息见阶段详情</text>`;
+      shapes += userFacing ? `<text x="742" y="${middle - 8}">重复后仍未满足要求</text><text x="742" y="${middle + 14}">停止并复核</text>`
+        : `<text x="742" y="${middle - 8}">循环上限：${limit || "待补充"}${limit ? "次" : ""}</text><text x="742" y="${middle + 14}">达到上限 → 停止复核</text>`;
+    } else if (missing && !userFacing) shapes += `<text x="740" y="${middle + (condition ? 30 : 0)}" fill="#efcf7b">待补信息见阶段详情</text>`;
     y += height + 42;
   }
   const nodesById = new Map(definition.nodes.map(node => [node.id,node]));
@@ -220,7 +271,7 @@ function renderConfiguredDiagram(groups, definition) {
       : `<path d="M610 ${from.middle} H850 V${to.middle} H613" marker-end="url(#extraction-arrow)"/><text x="825" y="${from.middle-8}">${esc(label || "继续")}</text>`) + "</g>";
   }
   shapes += `<text x="450" y="${y + 10}">异常或超时 → 对应异常处理分支 → 人工复核</text>`;
-  return `<div class="extraction-chart"><svg viewBox="0 0 910 ${y + 40}" role="img" aria-label="${esc(definition.name || "实验")}流程图"><defs><marker id="extraction-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#9dacbf" stroke="none"/></marker></defs><g fill="none" stroke="#9dacbf" stroke-width="1.7">${edges}</g>${shapes}</svg></div>`;
+  return `<div class="extraction-chart"><svg viewBox="0 0 910 ${y + 40}" role="group" aria-label="${esc(definition.name || "实验")}流程图"><defs><marker id="extraction-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#9dacbf" stroke="none"/></marker></defs><g fill="none" stroke="#9dacbf" stroke-width="1.7">${edges}</g>${shapes}</svg></div>`;
 }
 
 // Historical function names remain available for cached clients.
