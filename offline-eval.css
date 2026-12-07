@@ -1,0 +1,7 @@
+#offline-evaluation { min-width: 0; }
+#offline-evaluation .offline-experiment-table { width: 100%; max-width: 100%; overflow-x: auto; margin: 12px 0; }
+#offline-evaluation table { border-collapse: collapse; font-size: 12px; }
+#offline-evaluation th, #offline-evaluation td { padding: 8px 10px; border: 1px solid #39445a; white-space: nowrap; text-align: left; }
+#offline-evaluation th { background: #1b2941; }
+#offline-evaluation pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; font-size: 11px; }
+#offline-evaluation summary { cursor: pointer; }

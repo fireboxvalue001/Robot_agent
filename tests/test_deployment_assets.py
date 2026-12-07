@@ -7,6 +7,7 @@ import sys
 import time
 import unittest
 import urllib.error
+import urllib.request
 
 from deploy.probe import verify
 
@@ -78,7 +79,27 @@ class DeploymentAssetTests(unittest.TestCase):
                         raise
                     time.sleep(0.1)
             self.assertEqual(result["status"], "passed")
-            self.assertEqual(result["operations"], 109)
+            self.assertEqual(result["operations"], 124)
+            for path, policy in [("/", "no-store"), ("/app.js?v=65", "no-cache"),
+                                 ("/extraction-flow.js?v=15", "no-cache"),
+                                 ("/data/meta-operations.json", "no-store")]:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+                    self.assertIn(policy, response.headers.get("Cache-Control", ""), path)
+                    if path == "/":
+                        html = response.read().decode("utf-8")
+                        self.assertIn("app.js?v=68", html)
+                        self.assertIn("extraction-flow.js?v=17", html)
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/planner/editor/validate",
+                data=json.dumps({"revision": 7, "steps": []}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                feedback = json.load(response)
+            self.assertEqual(feedback["revision"], 7)
+            self.assertEqual(feedback["status"], "invalid")
+            self.assertFalse(feedback["execution_allowed"])
+            self.assertFalse(feedback["physical_ready"])
         finally:
             process.terminate()
             try:

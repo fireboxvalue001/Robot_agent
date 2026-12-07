@@ -10,10 +10,11 @@
     "version": {"type": "string"}, "source": {"type": "string"},
     "review_status": {"enum": ["draft", "approved"]}, "scope": {"type": "string"},
     "entry": {"type": "string"}, "resource_file": {"type": "string"},
+    "external_modules": {"type": "array", "items": {"type": "object", "required": ["id", "label", "status", "parameter_fields", "responsibilities"], "properties": {"id": {"type": "string", "minLength": 1}, "label": {"type": "string", "minLength": 1}, "status": {"const": "pending"}, "parameter_fields": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}, "responsibilities": {"type": "array", "items": {"type": "string"}}}}},
     "phases": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["id", "label"], "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "exception": {"type": "boolean"}, "diagram": {"type": "object"}}}},
     "parameters": {"type": "object", "additionalProperties": {
       "type": "object", "required": ["label"],
-      "properties": {"label": {"type": "string"}, "type": {"enum": ["number", "string", "boolean"]}, "unit": {"type": "string"}, "required": {"type": "boolean"}, "enum": {"type": "array", "minItems": 1}, "minimum": {"type": "number"}, "maximum": {"type": "number"}, "integer": {"type": "boolean"}, "anchors": {"type": "array", "items": {"type": "string"}}}
+      "properties": {"label": {"type": "string"}, "stage": {"enum": ["planning", "method", "execution", "runtime"]}, "type": {"enum": ["number", "string", "boolean"]}, "unit": {"type": "string"}, "required": {"type": "boolean"}, "enum": {"type": "array", "minItems": 1}, "minimum": {"type": "number"}, "maximum": {"type": "number"}, "integer": {"type": "boolean"}, "anchors": {"type": "array", "items": {"type": "string"}}}
     }},
     "method_requirements": {"type": "array", "items": {"type": "object", "required": ["id", "collection", "selection_label", "clarification"], "properties": {
       "id": {"type": "string"}, "collection": {"type": "string"}, "selection_label": {"type": "string"},

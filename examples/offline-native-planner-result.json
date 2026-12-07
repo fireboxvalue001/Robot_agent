@@ -1,0 +1,628 @@
+{
+  "schema_version": "0.2.0",
+  "plan_id": "plan_2aaf078cd4274c338270a55c1eefef4b",
+  "workflow_id": null,
+  "scenario_id": "sample_hold_config",
+  "status": "logical_pass",
+  "simulation_only": true,
+  "physical_status": "not_evaluated",
+  "execution_allowed": false,
+  "knowledge": {
+    "scenario_id": "sample_hold_config",
+    "knowledge_id": "autolab.planner.sample_hold",
+    "version": "0.1.0",
+    "review_status": "draft",
+    "scope": "将已明确的样品放到指定位置并定时静置，只生成逻辑计划。",
+    "sha256": "879b52fcff532847af19df77f99f0c84c59def7a3a732a665754f0be7abed192",
+    "source_library_id": "autolab.vd10.meta_operations",
+    "source_library_version": "1.10.0",
+    "source_library_checksum": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+    "source_operation_count": 109,
+    "scenario_operation_count": 3,
+    "rule_count": 0
+  },
+  "steps": [],
+  "issues": [],
+  "evidence": [
+    {
+      "source": "配置化扩展示例；使用现有抓取、搬运和释放能力，不新增设备能力或测量结果。"
+    },
+    {
+      "evidence_id": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.envelop_grasp@1.0.0",
+      "source": "data/meta-operations.json",
+      "locator": "/meta_operations/25",
+      "source_sha256": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+      "operation_id": "robot.meta.envelop_grasp",
+      "operation_version": "1.0.0"
+    },
+    {
+      "evidence_id": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.move_grasped_object@1.0.0",
+      "source": "data/meta-operations.json",
+      "locator": "/meta_operations/26",
+      "source_sha256": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+      "operation_id": "robot.meta.move_grasped_object",
+      "operation_version": "1.0.0"
+    },
+    {
+      "evidence_id": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.release_object@1.0.0",
+      "source": "data/meta-operations.json",
+      "locator": "/meta_operations/27",
+      "source_sha256": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+      "operation_id": "robot.meta.release_object",
+      "operation_version": "1.0.0"
+    }
+  ],
+  "generation": {
+    "used": false,
+    "runtime": "deterministic",
+    "network_inference": false
+  },
+  "reasoning_trace": {
+    "trace_id": "trace_344394eff9eb475c86dd62748f8c7840",
+    "trace_type": "verified_decision_trace",
+    "notice": "展示配置流程、参数来源和程序校验，不代表步骤已执行。",
+    "capability_library": {
+      "id": "autolab.vd10.meta_operations",
+      "version": "1.10.0",
+      "checksum": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f"
+    },
+    "facts": [
+      {
+        "fact_id": "F01",
+        "name": "样品标识",
+        "value": "S-01",
+        "source": {
+          "type": "user_text",
+          "path": "样品标识：S-01"
+        }
+      },
+      {
+        "fact_id": "F02",
+        "name": "静置位置",
+        "value": "暂存点A",
+        "source": {
+          "type": "user_text",
+          "path": "静置位置：暂存点A"
+        }
+      },
+      {
+        "fact_id": "F03",
+        "name": "静置时长",
+        "value": 3.0,
+        "source": {
+          "type": "user_text",
+          "path": "静置时长：3秒"
+        }
+      },
+      {
+        "fact_id": "F04",
+        "name": "存放方式",
+        "value": "遮光",
+        "source": {
+          "type": "user_text",
+          "path": "存放方式：遮光"
+        }
+      },
+      {
+        "fact_id": "F05",
+        "name": "样品标识已核对",
+        "value": true,
+        "source": {
+          "type": "user_text",
+          "path": "样品标识已核对：是"
+        }
+      }
+    ],
+    "goals": [
+      {
+        "goal_id": "G01",
+        "description": "接收静置任务",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [],
+        "candidate_operations": [],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G02",
+        "description": "抓取指定样品",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [
+          "robot.meta.envelop_grasp"
+        ],
+        "candidate_operations": [
+          "robot.meta.envelop_grasp"
+        ],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G03",
+        "description": "移动至指定静置位置",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [
+          "robot.meta.move_grasped_object"
+        ],
+        "candidate_operations": [
+          "robot.meta.move_grasped_object"
+        ],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G04",
+        "description": "轻放并释放样品",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [
+          "robot.meta.release_object"
+        ],
+        "candidate_operations": [
+          "robot.meta.release_object"
+        ],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G05",
+        "description": "按要求定时静置",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [],
+        "candidate_operations": [],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G06",
+        "description": "静置逻辑流程结束",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [],
+        "candidate_operations": [],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      },
+      {
+        "goal_id": "G07",
+        "description": "停止并请求人工复核",
+        "origin": "user_request",
+        "status": "covered",
+        "covered_by": [],
+        "candidate_operations": [],
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认"
+      }
+    ],
+    "mappings": [
+      {
+        "goal_id": "G02",
+        "step_id": "pick",
+        "operation_id": "robot.meta.envelop_grasp",
+        "operation_name": "包络式稳定抓取",
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "inputs": [
+          {
+            "name": "object_id",
+            "required": true,
+            "bound": true,
+            "value": {
+              "parameter_ref": "sample_name"
+            },
+            "source": "parameter_ref"
+          },
+          {
+            "name": "control_profile_id",
+            "required": true,
+            "bound": false,
+            "value": {
+              "resource_ref": "gripper.control_profile_id"
+            },
+            "source": "resource_ref"
+          }
+        ],
+        "outputs": [
+          "grasp_verified",
+          "operation_log"
+        ],
+        "depends_on": [
+          "start"
+        ],
+        "evidence_ids": [
+          "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.envelop_grasp@1.0.0"
+        ]
+      },
+      {
+        "goal_id": "G03",
+        "step_id": "move",
+        "operation_id": "robot.meta.move_grasped_object",
+        "operation_name": "持物搬运",
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "inputs": [
+          {
+            "name": "object_id",
+            "required": true,
+            "bound": true,
+            "value": {
+              "parameter_ref": "sample_name"
+            },
+            "source": "parameter_ref"
+          },
+          {
+            "name": "target_location_id",
+            "required": true,
+            "bound": true,
+            "value": {
+              "parameter_ref": "target_location"
+            },
+            "source": "parameter_ref"
+          },
+          {
+            "name": "control_profile_id",
+            "required": true,
+            "bound": false,
+            "value": {
+              "resource_ref": "arm.control_profile_id"
+            },
+            "source": "resource_ref"
+          }
+        ],
+        "outputs": [
+          "motion_completed",
+          "operation_log"
+        ],
+        "depends_on": [
+          "pick"
+        ],
+        "evidence_ids": [
+          "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.move_grasped_object@1.0.0"
+        ]
+      },
+      {
+        "goal_id": "G04",
+        "step_id": "release",
+        "operation_id": "robot.meta.release_object",
+        "operation_name": "释放物体",
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "inputs": [
+          {
+            "name": "object_id",
+            "required": true,
+            "bound": true,
+            "value": {
+              "parameter_ref": "sample_name"
+            },
+            "source": "parameter_ref"
+          },
+          {
+            "name": "target_location_id",
+            "required": true,
+            "bound": true,
+            "value": {
+              "parameter_ref": "target_location"
+            },
+            "source": "parameter_ref"
+          },
+          {
+            "name": "control_profile_id",
+            "required": true,
+            "bound": false,
+            "value": {
+              "resource_ref": "gripper.control_profile_id"
+            },
+            "source": "resource_ref"
+          },
+          {
+            "name": "purpose",
+            "required": true,
+            "bound": true,
+            "value": {
+              "value": "place"
+            },
+            "source": "value"
+          }
+        ],
+        "outputs": [
+          "release_verified",
+          "operation_log"
+        ],
+        "depends_on": [
+          "move"
+        ],
+        "evidence_ids": [
+          "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f:robot.meta.release_object@1.0.0"
+        ]
+      }
+    ],
+    "validation": {
+      "operation_ids_valid": true,
+      "parameters_complete": true,
+      "dependency_chain_closed": true,
+      "goal_coverage_complete": true,
+      "ordering_valid": true,
+      "evidence_valid": true,
+      "unresolved_goals": [],
+      "missing_parameters": [],
+      "unsupported_operations": []
+    },
+    "decision": {
+      "status": "PHYSICAL_PENDING",
+      "logical_executable": true,
+      "physical_executable": null,
+      "message": "样品定时静置逻辑流程检查通过，等待设备及现场条件确认"
+    }
+  },
+  "workflow_definition": {
+    "contract_version": "1.0.0",
+    "kind": "conditional_experiment_workflow",
+    "scenario_id": "sample_hold_config",
+    "name": "样品定时静置",
+    "phases": [
+      {
+        "id": "placement",
+        "label": "1. 样品放置"
+      },
+      {
+        "id": "holding",
+        "label": "2. 定时静置"
+      },
+      {
+        "id": "exception",
+        "label": "异常复核",
+        "exception": true
+      }
+    ],
+    "entry": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "start",
+        "label": "接收静置任务",
+        "phase_id": "placement",
+        "requires": [],
+        "next": "pick",
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {}
+      },
+      {
+        "id": "pick",
+        "kind": "action",
+        "label": "抓取指定样品",
+        "phase_id": "placement",
+        "operation_id": "robot.meta.envelop_grasp",
+        "requires": [
+          "sample_name",
+          "label_confirmed"
+        ],
+        "input_bindings": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "control_profile_id": {
+            "resource_ref": "gripper.control_profile_id"
+          }
+        },
+        "next": "move",
+        "on_error": "review",
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "control_profile_id": {
+            "resource_ref": "gripper.control_profile_id"
+          }
+        },
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "operation_name": "包络式稳定抓取",
+        "capability_ref": {
+          "library_id": "autolab.vd10.meta_operations",
+          "library_version": "1.10.0",
+          "library_checksum": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+          "operation_id": "robot.meta.envelop_grasp",
+          "operation_version": "1.0.0",
+          "category": "robot"
+        }
+      },
+      {
+        "id": "move",
+        "kind": "action",
+        "label": "移动至指定静置位置",
+        "phase_id": "placement",
+        "operation_id": "robot.meta.move_grasped_object",
+        "requires": [
+          "sample_name",
+          "target_location"
+        ],
+        "input_bindings": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "target_location_id": {
+            "parameter_ref": "target_location"
+          },
+          "control_profile_id": {
+            "resource_ref": "arm.control_profile_id"
+          }
+        },
+        "next": "release",
+        "on_error": "review",
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "target_location_id": {
+            "parameter_ref": "target_location"
+          },
+          "control_profile_id": {
+            "resource_ref": "arm.control_profile_id"
+          }
+        },
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "operation_name": "持物搬运",
+        "capability_ref": {
+          "library_id": "autolab.vd10.meta_operations",
+          "library_version": "1.10.0",
+          "library_checksum": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+          "operation_id": "robot.meta.move_grasped_object",
+          "operation_version": "1.0.0",
+          "category": "robot"
+        }
+      },
+      {
+        "id": "release",
+        "kind": "action",
+        "label": "轻放并释放样品",
+        "phase_id": "placement",
+        "operation_id": "robot.meta.release_object",
+        "requires": [
+          "target_location"
+        ],
+        "input_bindings": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "target_location_id": {
+            "parameter_ref": "target_location"
+          },
+          "control_profile_id": {
+            "resource_ref": "gripper.control_profile_id"
+          },
+          "purpose": {
+            "value": "place"
+          }
+        },
+        "next": "hold",
+        "on_error": "review",
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {
+          "object_id": {
+            "parameter_ref": "sample_name"
+          },
+          "target_location_id": {
+            "parameter_ref": "target_location"
+          },
+          "control_profile_id": {
+            "resource_ref": "gripper.control_profile_id"
+          },
+          "purpose": {
+            "value": "place"
+          }
+        },
+        "operation_version": "1.0.0",
+        "capability_status": "draft",
+        "operation_name": "释放物体",
+        "capability_ref": {
+          "library_id": "autolab.vd10.meta_operations",
+          "library_version": "1.10.0",
+          "library_checksum": "sha256:cb83f59f184a96ce5140f7e9754f931ab1ec2a7dcd6846a8d9ff106187aaf80f",
+          "operation_id": "robot.meta.release_object",
+          "operation_version": "1.0.0",
+          "category": "robot"
+        }
+      },
+      {
+        "id": "hold",
+        "kind": "wait",
+        "label": "按要求定时静置",
+        "phase_id": "holding",
+        "requires": [
+          "hold_seconds",
+          "storage_mode"
+        ],
+        "duration_ref": "hold_seconds",
+        "guard": "registered_location_and_storage_conditions_unchanged",
+        "display": {
+          "notice": "先验证位置与存放条件，条件变化时停止并请求复核。"
+        },
+        "next": "complete",
+        "on_error": "review",
+        "on_timeout": "review",
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {
+          "hold_seconds": {
+            "parameter_ref": "hold_seconds"
+          },
+          "storage_mode": {
+            "parameter_ref": "storage_mode"
+          }
+        }
+      },
+      {
+        "id": "complete",
+        "kind": "end",
+        "label": "静置逻辑流程结束",
+        "phase_id": "holding",
+        "requires": [],
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {}
+      },
+      {
+        "id": "review",
+        "kind": "end",
+        "label": "停止并请求人工复核",
+        "phase_id": "exception",
+        "requires": [],
+        "status": "covered",
+        "reason": "流程定义与输入绑定已匹配；尚未执行、未完成物理确认",
+        "arguments": {}
+      }
+    ],
+    "parameters": {
+      "sample_name": {
+        "value": "S-01",
+        "quote": "样品标识：S-01",
+        "source": "user_text",
+        "label": "样品标识",
+        "unit": ""
+      },
+      "target_location": {
+        "value": "暂存点A",
+        "quote": "静置位置：暂存点A",
+        "source": "user_text",
+        "label": "静置位置",
+        "unit": ""
+      },
+      "hold_seconds": {
+        "value": 3.0,
+        "quote": "静置时长：3秒",
+        "source": "user_text",
+        "label": "静置时长",
+        "unit": "秒"
+      },
+      "storage_mode": {
+        "value": "遮光",
+        "quote": "存放方式：遮光",
+        "source": "user_text",
+        "label": "存放方式",
+        "unit": ""
+      },
+      "label_confirmed": {
+        "value": true,
+        "quote": "样品标识已核对：是",
+        "source": "user_text",
+        "label": "样品标识已核对",
+        "unit": ""
+      }
+    },
+    "clarifications": [],
+    "resources": [],
+    "method": null,
+    "methods": {},
+    "limits": {
+      "on_error": "stop_and_request_review",
+      "on_timeout": "stop_and_request_review"
+    },
+    "execution_allowed": false,
+    "usage_prerequisites": [],
+    "physical_requirements": []
+  }
+}

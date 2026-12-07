@@ -1,0 +1,2550 @@
+{
+  "scenario_id": "soxhlet_simulation",
+  "name": "模拟油脂抽提（索氏提取器）",
+  "knowledge_id": "autolab.planner.soxhlet_simulation",
+  "version": "0.2.0",
+  "review_status": "draft",
+  "source": "用户提供的索氏提取器功能表及模拟油脂抽提说明",
+  "scope": "完整的简化模拟流程，单套索氏提取器、清水和可装填小块；不加热、不用有机溶剂，不实施真实萃取或给出真实检测结果。需要实际实验室检测、局部流程或改变装置时，应重新明确场景，不自动套用本流程。",
+  "entry": "start",
+  "resource_file": "data/soxhlet-simulation-resources.json",
+  "phases": [
+    {
+      "id": "prepare",
+      "label": "本次模拟任务入口",
+      "control": true
+    },
+    {
+      "id": "empty_weigh",
+      "label": "1. 空提取瓶称量",
+      "control": false
+    },
+    {
+      "id": "dose_liquid",
+      "label": "2. 烧瓶加入模拟萃取液（清水）",
+      "control": false
+    },
+    {
+      "id": "sample_weigh",
+      "label": "3. 样品称量",
+      "control": false
+    },
+    {
+      "id": "load_thimble",
+      "label": "4. 装入滤纸筒",
+      "control": false
+    },
+    {
+      "id": "sample_dry",
+      "label": "5. 模拟烘干除水",
+      "control": false
+    },
+    {
+      "id": "place_flask",
+      "label": "6. 放置提取瓶",
+      "control": false
+    },
+    {
+      "id": "install_tube",
+      "label": "7. 安装索氏提取管",
+      "control": false
+    },
+    {
+      "id": "insert_thimble",
+      "label": "8. 将滤纸筒放入索氏提取管",
+      "control": false
+    },
+    {
+      "id": "install_condenser",
+      "label": "9. 安装冷凝管",
+      "control": false
+    },
+    {
+      "id": "check_assembly",
+      "label": "10. 检查索氏提取器装配",
+      "control": false
+    },
+    {
+      "id": "cooling_water",
+      "label": "11. 接通冷凝水（下进上出）",
+      "control": false
+    },
+    {
+      "id": "simulate_reflux",
+      "label": "12. 模拟回流抽提（不加热）",
+      "control": false
+    },
+    {
+      "id": "cool_disassemble",
+      "label": "13. 温度确认与分件拆卸",
+      "control": false
+    },
+    {
+      "id": "recover_liquid",
+      "label": "14. 回收模拟液（清水转移）",
+      "control": false
+    },
+    {
+      "id": "remove_sample",
+      "label": "15. 取下样品包",
+      "control": false
+    },
+    {
+      "id": "flask_dry",
+      "label": "16. 模拟烘干提取瓶",
+      "control": false
+    },
+    {
+      "id": "cool_weigh",
+      "label": "17. 冷却称重",
+      "control": false
+    },
+    {
+      "id": "calculate_content",
+      "label": "18. 计算演示含量",
+      "control": false
+    },
+    {
+      "id": "finish",
+      "label": "本次模拟任务结束",
+      "control": true
+    },
+    {
+      "id": "exception",
+      "label": "异常停止与人工复核",
+      "control": true,
+      "exception": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "开始模拟油脂抽提任务",
+      "phase_id": "prepare",
+      "requires": [],
+      "next": "bench_ready"
+    },
+    {
+      "id": "bench_ready",
+      "kind": "guard",
+      "label": "确认清水、装填小块及无加热测试条件",
+      "phase_id": "prepare",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "water_only_no_live_heating_and_bench_ready",
+      "data_refs": [],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "empty_flask_pick"
+    },
+    {
+      "id": "empty_flask_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "empty_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.empty_flask_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "empty_flask_move"
+    },
+    {
+      "id": "empty_flask_move",
+      "kind": "action",
+      "label": "将提取瓶移到自动称量台秤",
+      "phase_id": "empty_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.empty_flask_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "empty_flask_place"
+    },
+    {
+      "id": "empty_flask_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在自动称量台秤",
+      "phase_id": "empty_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.empty_flask_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "empty_flask_mass"
+    },
+    {
+      "id": "empty_flask_mass",
+      "kind": "action",
+      "label": "读取空提取瓶质量",
+      "phase_id": "empty_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.empty_flask_mass.device_id"
+        },
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.empty_flask_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "display": {
+        "title": "读取空提取瓶质量"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "empty_flask_stable"
+    },
+    {
+      "id": "empty_flask_stable",
+      "kind": "guard",
+      "label": "确认空提取瓶称量稳定",
+      "phase_id": "empty_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "balance_stable",
+      "data_refs": [
+        "empty_flask_mass.stable"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_dose_pick"
+    },
+    {
+      "id": "flask_dose_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "dose_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_dose_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_dose_move"
+    },
+    {
+      "id": "flask_dose_move",
+      "kind": "action",
+      "label": "将提取瓶移到电控加液装置下方",
+      "phase_id": "dose_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "电控加液装置下方"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_dose_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到电控加液装置下方"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_dose_place"
+    },
+    {
+      "id": "flask_dose_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在电控加液装置下方",
+      "phase_id": "dose_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "电控加液装置下方"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_dose_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在电控加液装置下方"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "dose"
+    },
+    {
+      "id": "dose",
+      "kind": "action",
+      "label": "向提取瓶加入清水作为模拟萃取液",
+      "phase_id": "dose_liquid",
+      "requires": [
+        "volume_ml"
+      ],
+      "operation_id": "liquid_dispenser.meta.dispense",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.dose.device_id"
+        },
+        "target_object_id": {
+          "value": "提取瓶"
+        },
+        "volume_ml": {
+          "parameter_ref": "volume_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.dose.control_profile_id"
+        }
+      },
+      "outputs": [
+        "dispensed"
+      ],
+      "display": {
+        "title": "向提取瓶加入清水作为模拟萃取液"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "dose_ok"
+    },
+    {
+      "id": "dose_ok",
+      "kind": "guard",
+      "label": "确认模拟液加液完成且无溢出",
+      "phase_id": "dose_liquid",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "dispensed_without_spill",
+      "data_refs": [
+        "dose.dispensed"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_pick"
+    },
+    {
+      "id": "sample_pick",
+      "kind": "action",
+      "label": "夹取待装填样品",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取待装填样品"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_move"
+    },
+    {
+      "id": "sample_move",
+      "kind": "action",
+      "label": "将待装填样品移到自动称量台秤",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将待装填样品移到自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_place"
+    },
+    {
+      "id": "sample_place",
+      "kind": "action",
+      "label": "将待装填样品放稳在自动称量台秤",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将待装填样品放稳在自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_mass"
+    },
+    {
+      "id": "sample_mass",
+      "kind": "action",
+      "label": "读取待装填样品质量",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.sample_mass.device_id"
+        },
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "display": {
+        "title": "读取待装填样品质量"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_stable"
+    },
+    {
+      "id": "sample_stable",
+      "kind": "guard",
+      "label": "确认待装填样品称量稳定",
+      "phase_id": "sample_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "balance_stable",
+      "data_refs": [
+        "sample_mass.stable"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_ready_pick"
+    },
+    {
+      "id": "sample_ready_pick",
+      "kind": "action",
+      "label": "夹取待装填样品",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_ready_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取待装填样品"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_ready_move"
+    },
+    {
+      "id": "sample_ready_move",
+      "kind": "action",
+      "label": "将待装填样品移到滤纸筒装填位置",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "target_location_id": {
+          "value": "滤纸筒装填位置"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_ready_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将待装填样品移到滤纸筒装填位置"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_ready_place"
+    },
+    {
+      "id": "sample_ready_place",
+      "kind": "action",
+      "label": "将待装填样品放稳在滤纸筒装填位置",
+      "phase_id": "sample_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "待装填样品"
+        },
+        "target_location_id": {
+          "value": "滤纸筒装填位置"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_ready_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将待装填样品放稳在滤纸筒装填位置"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_mass_valid"
+    },
+    {
+      "id": "sample_mass_valid",
+      "kind": "guard",
+      "label": "确认样品质量为正、称量对象与干样基准一致",
+      "phase_id": "sample_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "positive_dry_sample_mass",
+      "data_refs": [
+        "sample_mass.mass_g"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "load_sample"
+    },
+    {
+      "id": "load_sample",
+      "kind": "action",
+      "label": "将装填小块装入滤纸筒",
+      "phase_id": "load_thimble",
+      "requires": [],
+      "operation_id": "robot.meta.insert_extraction_sample",
+      "input_bindings": {
+        "sample_id": {
+          "value": "待装填样品"
+        },
+        "thimble_id": {
+          "value": "滤纸筒"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.load_sample.control_profile_id"
+        }
+      },
+      "outputs": [
+        "sample_loaded"
+      ],
+      "display": {
+        "title": "将装填小块装入滤纸筒"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_loaded"
+    },
+    {
+      "id": "sample_loaded",
+      "kind": "guard",
+      "label": "确认小块已装入滤纸筒",
+      "phase_id": "load_thimble",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "sample_loaded",
+      "data_refs": [
+        "load_sample.sample_loaded"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_dry_pick"
+    },
+    {
+      "id": "thimble_dry_pick",
+      "kind": "action",
+      "label": "夹取滤纸筒",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_dry_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取滤纸筒"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_dry_move"
+    },
+    {
+      "id": "thimble_dry_move",
+      "kind": "action",
+      "label": "将滤纸筒移到模拟烘干箱",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "模拟烘干箱"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_dry_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒移到模拟烘干箱"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_dry_place"
+    },
+    {
+      "id": "thimble_dry_place",
+      "kind": "action",
+      "label": "将滤纸筒放稳在模拟烘干箱",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "模拟烘干箱"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_dry_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒放稳在模拟烘干箱"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "dry_sample"
+    },
+    {
+      "id": "dry_sample",
+      "kind": "wait",
+      "label": "模拟烘干除水等待（不启动加热）",
+      "phase_id": "sample_dry",
+      "requires": [
+        "dry_s",
+        "interval_s",
+        "timeout_s"
+      ],
+      "duration_ref": "dry_s",
+      "interval_ref": "interval_s",
+      "check": "simulated_drying_complete",
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_ready_pick"
+    },
+    {
+      "id": "thimble_ready_pick",
+      "kind": "action",
+      "label": "夹取滤纸筒",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_ready_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取滤纸筒"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_ready_move"
+    },
+    {
+      "id": "thimble_ready_move",
+      "kind": "action",
+      "label": "将滤纸筒移到索氏提取器装配区",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "索氏提取器装配区"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_ready_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒移到索氏提取器装配区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_ready_place"
+    },
+    {
+      "id": "thimble_ready_place",
+      "kind": "action",
+      "label": "将滤纸筒放稳在索氏提取器装配区",
+      "phase_id": "sample_dry",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "索氏提取器装配区"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_ready_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒放稳在索氏提取器装配区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_base_pick"
+    },
+    {
+      "id": "flask_base_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "place_flask",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_base_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_base_move"
+    },
+    {
+      "id": "flask_base_move",
+      "kind": "action",
+      "label": "将提取瓶移到模拟加热工位支撑底座",
+      "phase_id": "place_flask",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "模拟加热工位支撑底座"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_base_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到模拟加热工位支撑底座"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_base_place"
+    },
+    {
+      "id": "flask_base_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在模拟加热工位支撑底座",
+      "phase_id": "place_flask",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "模拟加热工位支撑底座"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_base_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在模拟加热工位支撑底座"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_pick"
+    },
+    {
+      "id": "tube_pick",
+      "kind": "action",
+      "label": "夹取索氏提取管",
+      "phase_id": "install_tube",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取索氏提取管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_align"
+    },
+    {
+      "id": "tube_align",
+      "kind": "action",
+      "label": "将索氏提取管移到提取瓶上方对接位置",
+      "phase_id": "install_tube",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "target_location_id": {
+          "value": "提取瓶上方对接位置"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_align.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将索氏提取管移到提取瓶上方对接位置"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_joint"
+    },
+    {
+      "id": "tube_joint",
+      "kind": "action",
+      "label": "连接索氏提取管下口与提取瓶口",
+      "phase_id": "install_tube",
+      "requires": [],
+      "operation_id": "robot.meta.connect_glass_joint",
+      "input_bindings": {
+        "source_joint_id": {
+          "value": "索氏提取管下口"
+        },
+        "target_joint_id": {
+          "value": "提取瓶口"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_joint.control_profile_id"
+        }
+      },
+      "outputs": [
+        "joint_connected"
+      ],
+      "display": {
+        "title": "连接索氏提取管下口与提取瓶口"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_fix"
+    },
+    {
+      "id": "tube_fix",
+      "kind": "action",
+      "label": "固定支架上的索氏提取管",
+      "phase_id": "install_tube",
+      "requires": [],
+      "operation_id": "robot.meta.fasten_clamp",
+      "input_bindings": {
+        "clamp_id": {
+          "value": "提取管固定夹"
+        },
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_fix.control_profile_id"
+        }
+      },
+      "outputs": [
+        "clamp_fastened"
+      ],
+      "display": {
+        "title": "固定支架上的索氏提取管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_release"
+    },
+    {
+      "id": "tube_release",
+      "kind": "action",
+      "label": "将索氏提取管放稳在提取管支架",
+      "phase_id": "install_tube",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "target_location_id": {
+          "value": "提取管支架"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_release.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将索氏提取管放稳在提取管支架"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_insert_pick"
+    },
+    {
+      "id": "thimble_insert_pick",
+      "kind": "action",
+      "label": "夹取滤纸筒",
+      "phase_id": "insert_thimble",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_insert_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取滤纸筒"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_insert_move"
+    },
+    {
+      "id": "thimble_insert_move",
+      "kind": "action",
+      "label": "将滤纸筒移到索氏提取管内部抽提室",
+      "phase_id": "insert_thimble",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "索氏提取管内部抽提室"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_insert_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒移到索氏提取管内部抽提室"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "thimble_insert_place"
+    },
+    {
+      "id": "thimble_insert_place",
+      "kind": "action",
+      "label": "将滤纸筒放稳在索氏提取管内部抽提室",
+      "phase_id": "insert_thimble",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "索氏提取管内部抽提室"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.thimble_insert_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒放稳在索氏提取管内部抽提室"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_pick"
+    },
+    {
+      "id": "condenser_pick",
+      "kind": "action",
+      "label": "夹取冷凝管",
+      "phase_id": "install_condenser",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取冷凝管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_align"
+    },
+    {
+      "id": "condenser_align",
+      "kind": "action",
+      "label": "将冷凝管移到索氏提取管上口对接位置",
+      "phase_id": "install_condenser",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "target_location_id": {
+          "value": "索氏提取管上口对接位置"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_align.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将冷凝管移到索氏提取管上口对接位置"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_joint"
+    },
+    {
+      "id": "condenser_joint",
+      "kind": "action",
+      "label": "连接冷凝管下口与索氏提取管上口",
+      "phase_id": "install_condenser",
+      "requires": [],
+      "operation_id": "robot.meta.connect_glass_joint",
+      "input_bindings": {
+        "source_joint_id": {
+          "value": "冷凝管下口"
+        },
+        "target_joint_id": {
+          "value": "索氏提取管上口"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_joint.control_profile_id"
+        }
+      },
+      "outputs": [
+        "joint_connected"
+      ],
+      "display": {
+        "title": "连接冷凝管下口与索氏提取管上口"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_fix"
+    },
+    {
+      "id": "condenser_fix",
+      "kind": "action",
+      "label": "固定支架上的冷凝管",
+      "phase_id": "install_condenser",
+      "requires": [],
+      "operation_id": "robot.meta.fasten_clamp",
+      "input_bindings": {
+        "clamp_id": {
+          "value": "冷凝管固定夹"
+        },
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_fix.control_profile_id"
+        }
+      },
+      "outputs": [
+        "clamp_fastened"
+      ],
+      "display": {
+        "title": "固定支架上的冷凝管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_release"
+    },
+    {
+      "id": "condenser_release",
+      "kind": "action",
+      "label": "将冷凝管放稳在冷凝管支架",
+      "phase_id": "install_condenser",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "target_location_id": {
+          "value": "冷凝管支架"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_release.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将冷凝管放稳在冷凝管支架"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "assembly_inspect"
+    },
+    {
+      "id": "assembly_inspect",
+      "kind": "action",
+      "label": "检查索氏提取器装配状态",
+      "phase_id": "check_assembly",
+      "requires": [],
+      "operation_id": "robot.meta.inspect_extraction_assembly",
+      "input_bindings": {
+        "assembly_id": {
+          "resource_ref": "soxhlet_bench.assembly_inspect.assembly_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.assembly_inspect.control_profile_id"
+        }
+      },
+      "outputs": [
+        "assembly_ready"
+      ],
+      "display": {
+        "title": "检查索氏提取器装配状态"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "assembly_ready"
+    },
+    {
+      "id": "assembly_ready",
+      "kind": "guard",
+      "label": "确认装置稳固且冷却水管下进上出",
+      "phase_id": "check_assembly",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "assembly_ready_and_water_connections_correct",
+      "data_refs": [
+        "assembly_inspect.assembly_ready"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "water_on"
+    },
+    {
+      "id": "water_on",
+      "kind": "action",
+      "label": "接通冷凝水循环",
+      "phase_id": "cooling_water",
+      "requires": [],
+      "operation_id": "condenser.meta.open_water",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.water_on.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.water_on.control_profile_id"
+        }
+      },
+      "outputs": [
+        "water_enabled"
+      ],
+      "display": {
+        "title": "接通冷凝水循环"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "water_flow"
+    },
+    {
+      "id": "water_flow",
+      "kind": "action",
+      "label": "读取冷凝水流量",
+      "phase_id": "cooling_water",
+      "requires": [],
+      "operation_id": "condenser.meta.read_flow",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.water_flow.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.water_flow.control_profile_id"
+        }
+      },
+      "outputs": [
+        "flow_rate"
+      ],
+      "display": {
+        "title": "读取冷凝水流量"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "water_ok"
+    },
+    {
+      "id": "water_ok",
+      "kind": "guard",
+      "label": "确认冷凝水流量与管路连接正常",
+      "phase_id": "cooling_water",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "positive_flow_and_no_leak",
+      "data_refs": [
+        "water_on.water_enabled",
+        "water_flow.flow_rate"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "reflux"
+    },
+    {
+      "id": "reflux",
+      "kind": "wait",
+      "label": "模拟回流抽提状态等待（不启动加热，不声称自然虹吸）",
+      "phase_id": "simulate_reflux",
+      "requires": [
+        "reflux_s",
+        "interval_s",
+        "timeout_s"
+      ],
+      "duration_ref": "reflux_s",
+      "interval_ref": "interval_s",
+      "check": "simulated_reflux_state_complete",
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "reflux_done"
+    },
+    {
+      "id": "reflux_done",
+      "kind": "guard",
+      "label": "等待测试端报告本轮模拟抽提完成",
+      "phase_id": "simulate_reflux",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "simulated_extraction_complete",
+      "data_refs": [],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "temperature"
+    },
+    {
+      "id": "temperature",
+      "kind": "action",
+      "label": "读取装置温度",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.check_temperature",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取器装置"
+        },
+        "sensor_id": {
+          "resource_ref": "soxhlet_bench.temperature.sensor_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.temperature.control_profile_id"
+        }
+      },
+      "outputs": [
+        "temperature_c"
+      ],
+      "display": {
+        "title": "读取装置温度"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "cool_safe"
+    },
+    {
+      "id": "cool_safe",
+      "kind": "guard",
+      "label": "确认温度低于拆卸上限且装置无压力",
+      "phase_id": "cool_disassemble",
+      "requires": [
+        "timeout_s",
+        "cool_c"
+      ],
+      "check": "temperature_below_limit_and_no_pressure",
+      "data_refs": [
+        "temperature.temperature_c"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "water_off"
+    },
+    {
+      "id": "water_off",
+      "kind": "action",
+      "label": "关闭冷凝水循环",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "condenser.meta.close_water",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.water_off.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.water_off.control_profile_id"
+        }
+      },
+      "outputs": [
+        "water_disabled"
+      ],
+      "display": {
+        "title": "关闭冷凝水循环"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_remove_pick"
+    },
+    {
+      "id": "condenser_remove_pick",
+      "kind": "action",
+      "label": "夹取冷凝管",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_remove_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取冷凝管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_unfix"
+    },
+    {
+      "id": "condenser_unfix",
+      "kind": "action",
+      "label": "松开冷凝管固定夹",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.release_clamp",
+      "input_bindings": {
+        "clamp_id": {
+          "value": "冷凝管固定夹"
+        },
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_unfix.control_profile_id"
+        }
+      },
+      "outputs": [
+        "clamp_released"
+      ],
+      "display": {
+        "title": "松开冷凝管固定夹"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_disconnect"
+    },
+    {
+      "id": "condenser_disconnect",
+      "kind": "action",
+      "label": "分离冷凝管玻璃接口",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.disconnect_glass_joint",
+      "input_bindings": {
+        "source_joint_id": {
+          "value": "冷凝管下口"
+        },
+        "target_joint_id": {
+          "value": "索氏提取管上口"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_disconnect.control_profile_id"
+        }
+      },
+      "outputs": [
+        "joint_disconnected"
+      ],
+      "display": {
+        "title": "分离冷凝管玻璃接口"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_return_move"
+    },
+    {
+      "id": "condenser_return_move",
+      "kind": "action",
+      "label": "将冷凝管移到器件归位区",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "target_location_id": {
+          "value": "器件归位区"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_return_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将冷凝管移到器件归位区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "condenser_return_place"
+    },
+    {
+      "id": "condenser_return_place",
+      "kind": "action",
+      "label": "将冷凝管放稳在器件归位区",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "冷凝管"
+        },
+        "target_location_id": {
+          "value": "器件归位区"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.condenser_return_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将冷凝管放稳在器件归位区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_remove_pick"
+    },
+    {
+      "id": "tube_remove_pick",
+      "kind": "action",
+      "label": "夹取索氏提取管",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_remove_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取索氏提取管"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_unfix"
+    },
+    {
+      "id": "tube_unfix",
+      "kind": "action",
+      "label": "松开索氏提取管固定夹",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.release_clamp",
+      "input_bindings": {
+        "clamp_id": {
+          "value": "提取管固定夹"
+        },
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_unfix.control_profile_id"
+        }
+      },
+      "outputs": [
+        "clamp_released"
+      ],
+      "display": {
+        "title": "松开索氏提取管固定夹"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_disconnect"
+    },
+    {
+      "id": "tube_disconnect",
+      "kind": "action",
+      "label": "分离索氏提取管玻璃接口",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.disconnect_glass_joint",
+      "input_bindings": {
+        "source_joint_id": {
+          "value": "索氏提取管下口"
+        },
+        "target_joint_id": {
+          "value": "提取瓶口"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_disconnect.control_profile_id"
+        }
+      },
+      "outputs": [
+        "joint_disconnected"
+      ],
+      "display": {
+        "title": "分离索氏提取管玻璃接口"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_return_move"
+    },
+    {
+      "id": "tube_return_move",
+      "kind": "action",
+      "label": "将索氏提取管移到器件归位区",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "target_location_id": {
+          "value": "器件归位区"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_return_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将索氏提取管移到器件归位区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "tube_return_place"
+    },
+    {
+      "id": "tube_return_place",
+      "kind": "action",
+      "label": "将索氏提取管放稳在器件归位区",
+      "phase_id": "cool_disassemble",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "索氏提取管"
+        },
+        "target_location_id": {
+          "value": "器件归位区"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.tube_return_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将索氏提取管放稳在器件归位区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_recovery_pick"
+    },
+    {
+      "id": "flask_recovery_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "recover_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_recovery_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_recovery_move"
+    },
+    {
+      "id": "flask_recovery_move",
+      "kind": "action",
+      "label": "将提取瓶移到模拟液回收杯上方",
+      "phase_id": "recover_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "模拟液回收杯上方"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_recovery_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到模拟液回收杯上方"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "pour_ready"
+    },
+    {
+      "id": "pour_ready",
+      "kind": "guard",
+      "label": "确认仅含清水、回收杯有余量且倾倒姿态已配置",
+      "phase_id": "recover_liquid",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "water_only_pour_pose_and_capacity_ready",
+      "data_refs": [],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "recover_water"
+    },
+    {
+      "id": "recover_water",
+      "kind": "action",
+      "label": "将提取瓶内清水转移到模拟液回收杯",
+      "phase_id": "recover_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.pour_liquid",
+      "input_bindings": {
+        "source_object_id": {
+          "value": "提取瓶"
+        },
+        "target_object_id": {
+          "value": "模拟液回收杯"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.recover_water.control_profile_id"
+        }
+      },
+      "outputs": [
+        "pour_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶内清水转移到模拟液回收杯"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_after_pour_move"
+    },
+    {
+      "id": "flask_after_pour_move",
+      "kind": "action",
+      "label": "将提取瓶移到模拟烘干箱",
+      "phase_id": "recover_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "模拟烘干箱"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_after_pour_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到模拟烘干箱"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_after_pour_place"
+    },
+    {
+      "id": "flask_after_pour_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在模拟烘干箱",
+      "phase_id": "recover_liquid",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "模拟烘干箱"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_after_pour_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在模拟烘干箱"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_remove_pick"
+    },
+    {
+      "id": "sample_remove_pick",
+      "kind": "action",
+      "label": "夹取滤纸筒",
+      "phase_id": "remove_sample",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_remove_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取滤纸筒"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_remove_move"
+    },
+    {
+      "id": "sample_remove_move",
+      "kind": "action",
+      "label": "将滤纸筒移到样品包收集托盘",
+      "phase_id": "remove_sample",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "样品包收集托盘"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_remove_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒移到样品包收集托盘"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "sample_remove_place"
+    },
+    {
+      "id": "sample_remove_place",
+      "kind": "action",
+      "label": "将滤纸筒放稳在样品包收集托盘",
+      "phase_id": "remove_sample",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤纸筒"
+        },
+        "target_location_id": {
+          "value": "样品包收集托盘"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.sample_remove_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤纸筒放稳在样品包收集托盘"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "dry_flask"
+    },
+    {
+      "id": "dry_flask",
+      "kind": "wait",
+      "label": "模拟提取瓶烘干等待（不启动加热）",
+      "phase_id": "flask_dry",
+      "requires": [
+        "flask_dry_s",
+        "interval_s",
+        "timeout_s"
+      ],
+      "duration_ref": "flask_dry_s",
+      "interval_ref": "interval_s",
+      "check": "simulated_flask_drying_complete",
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_cool_pick"
+    },
+    {
+      "id": "flask_cool_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_cool_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_cool_move"
+    },
+    {
+      "id": "flask_cool_move",
+      "kind": "action",
+      "label": "将提取瓶移到冷却区",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "冷却区"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_cool_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到冷却区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "flask_cool_place"
+    },
+    {
+      "id": "flask_cool_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在冷却区",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "冷却区"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.flask_cool_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在冷却区"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "weigh_ready"
+    },
+    {
+      "id": "weigh_ready",
+      "kind": "guard",
+      "label": "确认提取瓶状态允许复称",
+      "phase_id": "cool_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "flask_cooled_and_weighing_ready",
+      "data_refs": [],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "final_flask_pick"
+    },
+    {
+      "id": "final_flask_pick",
+      "kind": "action",
+      "label": "夹取提取瓶",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.final_flask_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取提取瓶"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "final_flask_move"
+    },
+    {
+      "id": "final_flask_move",
+      "kind": "action",
+      "label": "将提取瓶移到自动称量台秤",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.final_flask_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶移到自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "final_flask_place"
+    },
+    {
+      "id": "final_flask_place",
+      "kind": "action",
+      "label": "将提取瓶放稳在自动称量台秤",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "target_location_id": {
+          "value": "自动称量台秤"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.final_flask_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将提取瓶放稳在自动称量台秤"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "final_flask_mass"
+    },
+    {
+      "id": "final_flask_mass",
+      "kind": "action",
+      "label": "读取提取瓶质量",
+      "phase_id": "cool_weigh",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.final_flask_mass.device_id"
+        },
+        "object_id": {
+          "value": "提取瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.final_flask_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "display": {
+        "title": "读取提取瓶质量"
+      },
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "final_flask_stable"
+    },
+    {
+      "id": "final_flask_stable",
+      "kind": "guard",
+      "label": "确认提取瓶称量稳定",
+      "phase_id": "cool_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "balance_stable",
+      "data_refs": [
+        "final_flask_mass.stable"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "mass_valid"
+    },
+    {
+      "id": "mass_valid",
+      "kind": "guard",
+      "label": "核对空瓶、样品及复称记录一致，质量差非负",
+      "phase_id": "cool_weigh",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "sample_identity_and_mass_basis_valid",
+      "data_refs": [
+        "empty_flask_mass.mass_g",
+        "sample_mass.mass_g",
+        "final_flask_mass.mass_g"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "calculate"
+    },
+    {
+      "id": "calculate",
+      "kind": "action",
+      "label": "用本次称量记录计算演示含量（非检测结果）",
+      "phase_id": "calculate_content",
+      "requires": [],
+      "operation_id": "soxhlet.meta.calculate_content",
+      "input_bindings": {
+        "empty_flask_mass_g": {
+          "result_ref": "empty_flask_mass.mass_g"
+        },
+        "final_flask_mass_g": {
+          "result_ref": "final_flask_mass.mass_g"
+        },
+        "dry_sample_mass_g": {
+          "result_ref": "sample_mass.mass_g"
+        }
+      },
+      "outputs": [
+        "content_percent"
+      ],
+      "display": {
+        "title": "用本次称量记录计算演示含量（非检测结果）"
+      },
+      "data_refs": [
+        "empty_flask_mass.mass_g",
+        "sample_mass.mass_g",
+        "final_flask_mass.mass_g"
+      ],
+      "on_error": "safe_heat_stop",
+      "on_timeout": "safe_heat_stop",
+      "next": "complete"
+    },
+    {
+      "id": "complete",
+      "kind": "end",
+      "label": "模拟任务结束，记录仅用于系统验证",
+      "phase_id": "finish",
+      "requires": []
+    },
+    {
+      "id": "safe_heat_stop",
+      "kind": "action",
+      "label": "请求停止模拟加热工位",
+      "phase_id": "exception",
+      "requires": [],
+      "operation_id": "water_bath.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.safe_heat_stop.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.safe_heat_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "请求停止模拟加热工位"
+      },
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "safe_water_stop"
+    },
+    {
+      "id": "safe_water_stop",
+      "kind": "action",
+      "label": "请求停止测试水循环",
+      "phase_id": "exception",
+      "requires": [],
+      "operation_id": "condenser.meta.close_water",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "soxhlet_bench.safe_water_stop.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "soxhlet_bench.safe_water_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "water_disabled"
+      ],
+      "display": {
+        "title": "请求停止测试水循环"
+      },
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "review"
+    },
+    {
+      "id": "review",
+      "kind": "end",
+      "label": "停止下发并由人员检查，不自动重试",
+      "phase_id": "exception",
+      "requires": []
+    }
+  ],
+  "parameters": {
+    "volume_ml": {
+      "type": "number",
+      "label": "模拟液加液量",
+      "unit": "mL",
+      "minimum": 0.01,
+      "maximum": 500,
+      "integer": false,
+      "anchors": [
+        "模拟液加液量"
+      ],
+      "draft_default": 20,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "dry_s": {
+      "type": "number",
+      "label": "模拟除水等待时长",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "integer": false,
+      "anchors": [
+        "模拟除水等待时长"
+      ],
+      "draft_default": 5,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "flask_dry_s": {
+      "type": "number",
+      "label": "模拟提取瓶烘干等待时长",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "integer": false,
+      "anchors": [
+        "模拟提取瓶烘干等待时长"
+      ],
+      "draft_default": 5,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "reflux_s": {
+      "type": "number",
+      "label": "模拟回流观察时长",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "integer": false,
+      "anchors": [
+        "模拟回流观察时长"
+      ],
+      "draft_default": 10,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "interval_s": {
+      "type": "number",
+      "label": "状态检查间隔",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 60,
+      "integer": false,
+      "anchors": [
+        "状态检查间隔"
+      ],
+      "draft_default": 1,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "timeout_s": {
+      "type": "number",
+      "label": "单步等待上限",
+      "unit": "秒",
+      "minimum": 0.01,
+      "maximum": 600,
+      "integer": false,
+      "anchors": [
+        "单步等待上限"
+      ],
+      "draft_default": 30,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    },
+    "cool_c": {
+      "type": "number",
+      "label": "允许拆卸温度上限",
+      "unit": "℃",
+      "minimum": 0.01,
+      "maximum": 40,
+      "integer": false,
+      "anchors": [
+        "允许拆卸温度上限"
+      ],
+      "draft_default": 30,
+      "draft_default_note": "仅用于清水、无加热的模拟编排草案；须按测试器件核对，不是实验室检测参数。"
+    }
+  },
+  "blocked_request_patterns": [
+    {
+      "pattern": "真实加热|使用二氯甲烷|真实检测|只(?:做|进行|计算)|仅(?:做|进行|计算)",
+      "message": "本场景仅支持完整的清水无加热模拟任务；请明确选择相应实验室流程或重新登记局部任务。"
+    }
+  ],
+  "limits": {
+    "on_error": "stop_and_request_review",
+    "on_timeout": "stop_and_request_review"
+  }
+}

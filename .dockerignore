@@ -11,6 +11,11 @@
 !*.html
 !*.js
 !*.css
+!offline_eval.py
+!offline_plan_adapter.py
+!offline_experiment.py
+!examples/
+!examples/offline-eval-suite.json
 !deploy/
 !deploy/requirements.lock
 **/.env

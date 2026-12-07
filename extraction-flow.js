@@ -16,30 +16,74 @@ function fillConfiguredDraftDefaults(container) {
   return filled;
 }
 
-function renderConfiguredClarifications(definition) {
+function renderConfiguredClarifications(definition, section = "planning") {
   const esc = extractionEscape;
   const entries = definition.clarifications || [];
   const parameters = entries.filter(item => item.kind === "parameter");
   const blockers = entries.filter(item => item.kind !== "parameter");
+  const methodSection = section === "method";
+  const methodPanel = !methodSection && definition.method_fields?.length
+    ? renderConfiguredClarifications({clarifications: definition.method_fields, scenario_id: definition.scenario_id}, "method") : "";
+  const deferred = (definition.pending_requirements || []).filter(item => ["execution", "runtime"].includes(item.stage));
+  const modules = definition.external_modules || [];
+  const deferredPanel = modules.length ? `<details class="clarification-checklist-details" data-external-modules><summary class="clarification-checklist-heading"><strong>外部模块对接状态</strong><span>${modules.length} 个模块 · 非用户填报 · 点击展开</span></summary><div class="clarification-checklist-body"><p>本界面负责实验目标与流程编排。具体设备和方法细节由对应模块提供，当前接口待对接；未返回有效配置、数据和就绪反馈前，相关步骤不能执行。</p>${modules.map(module => `<article><b>${esc(module.label)}：待对接</b><ul>${module.responsibilities.map(item => `<li>${esc(item)}</li>`).join("")}</ul></article>`).join("")}</div></details>`
+    : deferred.length ? `<details class="clarification-checklist-details"><summary class="clarification-checklist-heading"><strong>设备配置与运行数据</strong><span>${deferred.length} 项 · 无需在此填写 · 点击展开</span></summary><div class="clarification-checklist-body"><p>这些信息不阻断流程草案。执行前从设备配置取得等待上限、检查间隔和接液量；测量数据由执行反馈或有效数据导入提供，不自动编造。</p>${deferred.map(item => `<article><b>${item.stage === "runtime" ? "运行时提供" : "设备配置"}：${esc(item.label)}</b><p>${esc(item.instruction)}</p></article>`).join("")}</div></details>` : "";
   const prerequisites = (definition.usage_prerequisites || []).length ? `<details class="clarification-checklist-details clarification-method-review"><summary class="clarification-checklist-heading"><strong>流程使用前提与注意事项</strong><span>不阻断编排 · 点击展开</span></summary><div class="clarification-checklist-body">${definition.usage_prerequisites.map(item => `<article><b>${esc(item.label)}</b><p>${esc(item.instruction)}</p>${item.checks?.length ? `<ul>${item.checks.map(check => `<li>${esc(check)}</li>`).join("")}</ul>` : ""}</article>`).join("")}</div></details>` : "";
-  if (!entries.length) return '<p class="clarification-complete">本次没有待补参数；设备与现场条件仍需独立确认。</p>' + prerequisites;
-  return `<details class="clarification-checklist-details"><summary class="clarification-checklist-heading"><strong>本次需要补充什么</strong><span>${parameters.length} 项参数 · ${blockers.length} 项其他待处理 · 点击展开</span></summary><div class="clarification-checklist-body">
-    <p>可以直接填写或选择草案默认值，检查后再应用。默认值仅用于快速完善编排草案，不代表方法已审核、设备已就绪或已获得实测数据。</p>
+  if (!entries.length) return `<p class="clarification-complete">${modules.length ? "本次实验输入已补齐；外部模块仍待对接与反馈，不代表可以执行。" : definition.readiness ? "本次实验输入已补齐；方法、设备配置与运行数据仍需就绪，不代表可以执行。" : "本次没有待补参数；设备与现场条件仍需独立确认。"}</p>` + prerequisites + methodPanel + deferredPanel;
+  return `<details class="clarification-checklist-details${methodSection ? ' clarification-method-config' : ''}"><summary class="clarification-checklist-heading"><strong>${methodSection ? "方法信息（首次配置，可复用）" : "本次需要补充什么"}</strong><span>${methodSection ? `${parameters.filter(item => item.current_value !== undefined).length}/${parameters.length} 项已填写 · 不阻断草案` : `${parameters.length} 项参数 · ${blockers.length} 项其他待处理`} · 点击展开</span></summary><div class="clarification-checklist-body">
+    <p>${methodSection ? "填写实际方法说明，不需要编造方案编号。可保存到当前浏览器并在相同场景手动复用；只是编排填写内容，不代表方法已审核或已绑定执行接口。" : "可以直接填写或选择草案默认值，检查后再应用。默认值仅用于快速完善编排草案，不代表方法已审核、设备已就绪或已获得实测数据。"}</p>
+    ${methodSection ? '<div class="clarification-checklist-actions"><button class="button" type="button" data-save-method-draft>保存方法填写内容</button><button class="button" type="button" data-load-method-draft>复用上次方法填写内容</button></div>' : ""}
     ${parameters.some(item => item.draft_default !== undefined && item.type !== "boolean") ? '<div class="clarification-checklist-actions"><button class="button" type="button" data-fill-draft-defaults>填入编排草案默认值</button><small>只填空白项，请核对后再点击下方“应用”。</small></div>' : ""}
     ${blockers.map(item => `<article class="clarification-blocker"><b>${esc(item.label)}</b><p>${esc(item.instruction)}</p>${item.questions?.length ? `<ul>${item.questions.map(question => `<li>${esc(question)}</li>`).join("")}</ul>` : ""}${item.configuration_notice ? `<p><b>系统配置：</b>${esc(item.configuration_notice)}</p>` : ""}${item.format ? `<small>处理完成后填写：${esc(item.format)}</small>` : ""}</article>`).join("")}
     ${parameters.length ? `<div class="clarification-fields">${parameters.map((item, index) => {
       const steps = [...new Set(item.related_steps || [])];
       const inputType = item.type || "number";
       const hasDefault = item.draft_default !== undefined && inputType !== "boolean";
-      const attributes = `id="extraction-field-${index}" data-extraction-field="${esc(item.field)}" data-label="${esc(item.label)}" data-unit="${esc(item.unit || "")}" data-input-type="${esc(inputType)}"${hasDefault ? ` data-draft-default="${esc(item.draft_default)}"` : ""}`;
+      const id = `extraction-${section}-field-${index}`;
+      const attributes = `id="${id}" data-extraction-field="${esc(item.field)}"${methodSection ? ' data-method-field="true"' : ''} data-label="${esc(item.label)}" data-unit="${esc(item.unit || "")}" data-input-type="${esc(inputType)}"${hasDefault ? ` data-draft-default="${esc(item.draft_default)}"` : ""}`;
       const choices = item.enum || (inputType === "boolean" ? ["是", "否"] : null);
-      const input = choices ? `<select ${attributes}><option value="">请选择确认值</option>${choices.map(value => `<option value="${esc(typeof value === "boolean" ? value ? "是" : "否" : value)}">${esc(typeof value === "boolean" ? value ? "是" : "否" : value)}</option>`).join("")}</select>`
-        : `<input ${attributes} type="${inputType === "number" ? "number" : "text"}" ${item.minimum !== undefined ? `min="${esc(item.minimum)}"` : ""} ${item.maximum !== undefined ? `max="${esc(item.maximum)}"` : ""} step="${item.integer ? "1" : "any"}" placeholder="请填写确认值">`;
-      return `<label class="clarification-field" for="extraction-field-${index}"><b>${esc(item.label)}</b><small>用于：${esc(steps.slice(0, 2).join("、"))}${steps.length > 2 ? `等${steps.length}处` : ""}</small>
+      const input = choices ? `<select ${attributes}><option value="">请选择确认值</option>${choices.map(value => `<option value="${esc(typeof value === "boolean" ? value ? "是" : "否" : value)}"${value === item.current_value ? ' selected' : ''}>${esc(typeof value === "boolean" ? value ? "是" : "否" : value)}</option>`).join("")}</select>`
+        : methodSection && inputType === "string" ? `<textarea ${attributes} rows="3" maxlength="${esc(item.maxLength || 300)}" placeholder="填写具体方法说明，不需要内部编号">${esc(item.current_value ?? '')}</textarea>`
+        : `<input ${attributes} value="${esc(item.current_value ?? '')}" type="${inputType === "number" ? "number" : "text"}" ${item.minimum !== undefined ? `min="${esc(item.minimum)}"` : ""} ${item.maximum !== undefined ? `max="${esc(item.maximum)}"` : ""} step="${item.integer ? "1" : "any"}" placeholder="${methodSection ? '填写方法说明或确认值' : '请填写确认值'}">`;
+      return `<label class="clarification-field" for="${id}"><b>${esc(item.label)}</b><small>用于：${esc(steps.slice(0, 2).join("、"))}${steps.length > 2 ? `等${steps.length}处` : ""}</small>
+        ${item.instruction ? `<small>${esc(item.instruction)}</small>` : ""}
         <span class="clarification-number">${input}<span>${esc(item.unit || "")}</span></span>
-        <small>${hasDefault ? `草案默认值：${esc(item.draft_default)} ${esc(item.unit || "")}；${esc(item.draft_default_note || "需核对后使用")}` : "需自行补充：实际测量值、对象标识及确认事项不自动生成。"}</small>
+        ${hasDefault ? `<small>草案默认值：${esc(item.draft_default)} ${esc(item.unit || "")}；${esc(item.draft_default_note || "需核对后使用")}</small>` : ""}
         <small>文字填写格式：${esc(item.format)}</small></label>`;
-    }).join("")}</div><div class="clarification-checklist-actions"><button class="button primary" type="button" data-apply-extraction-fields>应用已填写项并重新编排</button><small>仅填空白项，不覆盖已填写内容；填入后仍可修改，点击应用才提交。不代替方法审批和物理条件确认。</small></div>` : ""}</div></details>${prerequisites}`;
+    }).join("")}</div><div class="clarification-checklist-actions"><button class="button primary" type="button" data-apply-extraction-fields>应用已填写项并重新编排</button><small>点击应用才提交；已提交内容如需更改，请修改主输入中对应值，避免出现冲突。不代替方法审批和物理条件确认。</small></div>` : ""}</div></details>${prerequisites}${methodPanel}${deferredPanel}`;
+}
+
+function configuredMethodDraft(container, definition, storage, mode) {
+  const fields = definition?.method_fields || [];
+  if (!fields.length) return 0;
+  const signature = JSON.stringify([definition.readiness?.method_revision, fields.map(f => [f.field, f.label, f.type, f.unit, f.enum, f.minimum, f.maximum])]);
+  const key = `autolab-method-draft:${definition.scenario_id}`;
+  const inputs = [...container.querySelectorAll("[data-method-field]")];
+  if (mode === "save") {
+    const values = {};
+    for (const input of inputs) {
+      if (!fields.some(f => f.field === input.dataset.extractionField)) continue;
+      if (!input.value.trim()) continue;
+      if (!input.checkValidity()) throw new Error("请先检查方法填写内容");
+      values[input.dataset.extractionField] = input.value;
+    }
+    if (!Object.keys(values).length) return 0;
+    storage.setItem(key, JSON.stringify({signature, values}));
+    return Object.keys(values).length;
+  }
+  const raw = storage.getItem(key);
+  if (!raw) return 0;
+  const saved = JSON.parse(raw);
+  if (saved.signature !== signature || !saved.values || typeof saved.values !== "object") throw new Error("方法字段已更新，请重新填写并保存");
+  let count = 0;
+  for (const input of inputs) {
+    const value = saved.values[input.dataset.extractionField];
+    if (input.value.trim() || typeof value !== "string" || !fields.some(f => f.field === input.dataset.extractionField)) continue;
+    input.value = value;
+    if (!input.checkValidity()) { input.value = ""; continue; }
+    count++;
+  }
+  return count;
 }
 
 function renderConfiguredWorkflow(definition) {
@@ -52,6 +96,7 @@ function renderConfiguredWorkflow(definition) {
   }
   const labels = new Map(definition.nodes.map((node) => [node.id, node.label]));
   const esc = extractionEscape;
+  const pendingLabels = new Map([...(definition.clarifications || []), ...(definition.pending_requirements || [])].map(f => [f.field, f.label]));
   const phaseItems = [...groups].filter(([, nodes]) => nodes.length).map(([phaseId, nodes]) => {
     const phase = definition.phases?.find(item => item.id === phaseId)?.label || "流程步骤";
     const missing = nodes.filter((node) => node.status !== "covered");
@@ -68,7 +113,7 @@ function renderConfiguredWorkflow(definition) {
         const next = node.next ? `<small>↓ ${esc(labels.get(node.next) || node.next)}</small>` : "";
         const params = (node.requires || []).map((key) => {
           const binding = definition.parameters[key];
-          return binding ? `${binding.label || key}=${binding.value}${binding.unit || ""}（${binding.source === "draft_default" ? "编排草案默认值，待审核" : binding.source === "provided_document" ? "实验文档" : binding.source === "user_supplement" ? "用户补充方案" : "用户输入"}）` : `待补充：${node.reason.replace("待补充：", "")}`;
+          return binding ? `${binding.label || key}=${binding.value}${binding.unit || ""}（${binding.source === "draft_default" ? "编排草案默认值，待审核" : binding.source === "provided_document" ? "实验文档" : binding.source === "user_supplement" ? "用户补充方案" : "用户输入"}）` : `待就绪：${pendingLabels.get(key) || key}`;
         });
         return `<article class="extraction-node ${node.status === "covered" ? "matched" : "missing"}${isCheck ? " condition" : ""}">
           <div class="extraction-node-title"><span>${isCheck ? "◇ 判断" : node.kind === "compute" ? "计算" : node.kind === "monitored_hold" ? "持续监测" : "操作"}</span><b>${esc(call.title)}</b></div>
@@ -85,6 +130,7 @@ function renderConfiguredWorkflow(definition) {
   const scopeNotice = scope?.mode === "needs_selection"
     ? '<p class="chip chip-warning">尚未确定本次操作范围，请在C1待补清单中选择；当前不会生成完整实验流程。</p>' : "";
   return `<div class="extraction-workflow">${scopeNotice}
+    ${definition.readiness ? `<p class="chip chip-warning">${definition.external_modules?.length ? "当前展示完整流程草案。标记节点等待外部模块就绪，不需要在此填写设备内部参数，不能据此执行设备。" : "当前展示完整流程草案。标记节点仍需方法、设备配置或运行数据就绪，不能据此执行设备。"}</p>` : ""}
     ${Object.values(definition.parameters || {}).some(item => item.source === "draft_default") ? '<p class="chip chip-warning">本流程含编排草案默认值，使用前需按设备与方法核对；不可据此直接实机执行。</p>' : ""}
     ${renderConfiguredDiagram(groups, definition)}
     <details><summary>展开各阶段的单步动作、参数和分支</summary><div class="extraction-overview">${phaseItems}</div></details><details><summary>待绑定的设备与执行配置</summary>${definition.resources.map((resource) => `<p>${esc(resource.name || resource.id)}：${resource.type === "screen_adapter_profile" ? esc(resource.notice) : `${esc(resource.device_id || "设备待绑定")} / ${esc(resource.location_id || "位置待登记")}`}</p>`).join("")}</details>
@@ -112,29 +158,31 @@ function renderConfiguredDiagram(groups, definition) {
     const phase = combined ? (definition.task_scope?.mode === "partial" ? combinedLabel.replace(/^\d+\.\s*/, "") : combinedLabel) : config.label;
     const loopNode = nodes.find((node) => node.kind === "loop_check");
     const loop = diagram.shape === "decision" || Boolean(loopNode);
+    const condition = diagram.shape === "condition";
     const missing = nodes.filter((node) => node.status !== "covered").length;
     const color = missing ? "#e6c15a" : "#4dcd9c";
     const actions = nodes.filter(node => node.operation_id);
     const singleCall = actions.length === 1 ? OperationDisplay.describe({ label: actions[0].label, capabilityName: actions[0].operation_name,
       display: actions[0].display, bindings: actions[0].arguments || actions[0].input_bindings, parameters: definition.parameters }) : null;
     const checkCount = nodes.filter(node => ["guard", "decision", "loop_check"].includes(node.kind)).length;
-    const heading = singleCall && actions[0].display?.title
+    const heading = singleCall && actions[0].display?.title && !diagram.preserve_title
       ? `${phase.match(/^\d+\.\s*/)?.[0] || ""}${singleCall.title}` : phase;
     const titleLines = OperationDisplay.wrap(heading);
     const capabilityLines = singleCall?.capabilityName ? OperationDisplay.wrap(`使用能力：${singleCall.capabilityName}`) : [];
-    const height = loop ? 108 : Math.max(68, (titleLines.length + capabilityLines.length + 1) * 21 + 24);
+    const functionLines = (diagram.functions || []).flatMap(label => OperationDisplay.wrap(label));
+    const height = loop || condition ? 108 : Math.max(68, (titleLines.length + capabilityLines.length + functionLines.length + 1) * 21 + 24);
     const middle = y + height / 2;
     positions.set(phaseId, {top:y, bottom:y+height, middle});
     shapes += `<g><title>${esc(phase)}：${missing ? `${missing}个节点待补充` : "逻辑定义已匹配，尚未执行"}</title>`;
-    shapes += loop
+    shapes += loop || condition
       ? `<polygon points="410,${y} 610,${middle} 410,${y + height} 210,${middle}" fill="#28243f" stroke="${color}"/>`
       : `<rect x="210" y="${y}" width="400" height="${height}" rx="8" fill="#1d2b35" stroke="${color}"/>`;
     const subtitle = diagram.subtitle ? diagram.subtitle.replace(/\{\{([a-z0-9_]+)\}\}/g, (_, key) => definition.parameters[key]?.value ?? "待确认")
       : `${actions.length ? `${actions.length}次能力调用 · ${checkCount}项检查` : `${nodes.length}个流程控制节点`} · ${missing ? `${missing}处待补充` : "定义已匹配"}`;
-    if (loop) {
+    if (loop || condition) {
       shapes += `<text x="410" y="${middle - 7}" class="extraction-svg-title">${esc(phase)}</text><text x="410" y="${middle + 16}">${esc(subtitle)}</text>`;
     } else {
-      const lines = [...titleLines, ...capabilityLines, subtitle];
+      const lines = [...titleLines, ...capabilityLines, ...functionLines, subtitle];
       const firstY = middle - (lines.length - 1) * 10.5;
       shapes += lines.map((line, index) => `<text x="410" y="${firstY + index * 21}"${index < titleLines.length ? ' class="extraction-svg-title"' : ""}>${esc(line)}</text>`).join("");
     }
@@ -144,7 +192,7 @@ function renderConfiguredDiagram(groups, definition) {
       const repeatLines = diagram.repeat_lines || ["否：返回重试"];
       edges += `<path d="M210 ${middle} H65 V${y - 24} H410" stroke="#d2def2" stroke-width="2.3" stroke-dasharray="5 4"/><path d="M410 ${y - 24} V${y - 18}" stroke="#d2def2" stroke-width="2.3"/><polygon class="extraction-loop-arrow" points="402,${y - 18} 418,${y - 18} 410,${y - 2}" fill="#d2def2" stroke="none"/>${repeatLines.map((line, index) => `<text x="125" y="${middle - 9 + index * 20}">${esc(line)}</text>`).join("")}`;
       shapes += `<text x="742" y="${middle - 8}">循环上限：${limit || "待补充"}${limit ? "次" : ""}</text><text x="742" y="${middle + 14}">达到上限 → 停止复核</text>`;
-    } else if (missing) shapes += `<text x="740" y="${middle}" fill="#efcf7b">待补信息见阶段详情</text>`;
+    } else if (missing) shapes += `<text x="740" y="${middle + (condition ? 30 : 0)}" fill="#efcf7b">待补信息见阶段详情</text>`;
     y += height + 42;
   }
   const nodesById = new Map(definition.nodes.map(node => [node.id,node]));
@@ -160,7 +208,8 @@ function renderConfiguredDiagram(groups, definition) {
       if (!to || toId === fromId) continue;
       const key = `${fromId}:${toId}`;
       if (!phaseEdges.has(key)) phaseEdges.set(key, {from, to, labels:new Set()});
-      if (label) phaseEdges.get(key).labels.add(label);
+      const edgeLabel = label || (branch === "next" ? configs.get(fromId)?.diagram?.next_label : "");
+      if (edgeLabel) phaseEdges.get(key).labels.add(edgeLabel);
     }
   }
   for (const [key, {from, to, labels}] of phaseEdges) {
@@ -177,3 +226,34 @@ function renderConfiguredDiagram(groups, definition) {
 // Historical function names remain available for cached clients.
 function renderExtractionWorkflow(definition) { return renderConfiguredWorkflow(definition); }
 function renderExtractionClarifications(definition) { return renderConfiguredClarifications(definition); }
+
+function renderEditorFeedback(steps, feedback, reference) {
+  const esc = extractionEscape;
+  const issues = feedback.issues || [];
+  const important = issues.filter(issue => issue.severity !== "warning");
+  let shapes = "", edges = "", y = 24;
+  for (const [index, step] of steps.entries()) {
+    const call = OperationDisplay.describe({label:step.callLabel || step.operation.name, capabilityName:step.operation.name,
+      display:step.callDisplay, bindings:step.inputBindings || step.params, parameters:reference?.parameters});
+    const problems = important.filter(issue => issue.step_id === step.id);
+    const color = problems.some(issue => issue.severity === "error") ? "#ff6b6b" : problems.length ? "#e6c15a" : "#4dcd9c";
+    const lines = OperationDisplay.wrap(`${index + 1}. ${call.title}`);
+    const height = Math.max(70, (lines.length + 1) * 21 + 22);
+    if (index) edges += `<path d="M410 ${y - 34} V${y - 3}" marker-end="url(#editor-preview-arrow)"/>`;
+    shapes += `<g data-editor-step="${esc(step.id)}"><title>${esc(problems.map(issue=>issue.message).join("；") || "当前编辑顺序，仅草案")}</title><rect x="190" y="${y}" width="440" height="${height}" rx="8" fill="#1d2b35" stroke="${color}"/>`;
+    const firstY = y + height / 2 - lines.length * 10.5;
+    shapes += lines.map((line,i)=>`<text x="410" y="${firstY + i * 21}" class="extraction-svg-title">${esc(line)}</text>`).join("");
+    shapes += `<text x="410" y="${firstY + lines.length * 21}">${esc(problems.length ? `需处理${problems.length}项，见对应卡片` : step.documentStage || "编辑草案，未执行")}</text></g>`;
+    y += height + 34;
+  }
+  const notes = important.slice(0, 20).map(issue => {
+    const step = steps.find(s => s.id === issue.step_id);
+    return `<li>${esc(step ? `${step.callLabel || step.operation.name}：${issue.message}` : issue.message)}</li>`;
+  }).join("");
+  return `<div class="extraction-workflow"><p class="chip chip-warning">${esc(feedback.notice || "正在自动校验当前编辑内容；不执行设备。")}</p>
+    ${feedback.status === "unavailable" ? '<button class="button compact" type="button" data-retry-editor-validation>重试实时校验</button>' : ""}
+    ${notes ? `<ul class="editor-feedback-issues">${notes}</ul>` : ""}
+    <p>当前卡片顺序实时预览。此图不是完整条件执行图，不能用卡片排序代替判断、等待或异常分支。</p>
+    ${steps.length ? `<div class="extraction-chart"><svg viewBox="0 0 820 ${y}" role="img" aria-label="当前编辑卡片顺序"><defs><marker id="editor-preview-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#9dacbf" stroke="none"/></marker></defs><g fill="none" stroke="#9dacbf" stroke-width="1.7">${edges}</g>${shapes}</svg></div>` : '<p>当前卡片列表为空，可继续从能力库添加操作。</p>'}
+    ${reference ? `<details><summary>原始条件流程（只读参考，分支与安全检查保留）</summary>${renderConfiguredWorkflow(reference)}</details>` : ""}</div>`;
+}

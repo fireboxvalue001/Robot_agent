@@ -46,7 +46,7 @@ class ConfiguredPlannerTests(unittest.TestCase):
         self.assertNotIn("minimum_reflux_cycles", result["workflow_definition"]["parameters"])
 
     def test_boolean_false_unknown_enum_and_wrong_units_do_not_pass(self):
-        for old, new in [("已核对：是", "已核对：否"), ("存放方式：遮光", "存放方式：加热"), ("30秒", "30min")]:
+        for old, new in [("已核对：是", "已核对：否"), ("存放方式：遮光", "存放方式：加热"), ("30秒", "30ml")]:
             result = plan_conditional(self.request(self.complete_text().replace(old, new)), UnusedModel(), self.root)
             self.assertNotEqual(result["status"], "logical_pass")
 

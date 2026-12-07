@@ -1,0 +1,31 @@
+{
+  "resources": [
+    {
+      "id": "huajiao_bench",
+      "name": "花椒麻度检测工位（待绑定）",
+      "device_id": null,
+      "notice": "标准液制备和测量数据、处理甲醇空白、比色皿装载及各方法配置需接入；现场安全与硬件校验未完成，不授权实机。",
+      "equipment": [
+        "紫外分光光度计",
+        "水浴装置",
+        "磁力搅拌器",
+        "分析天平",
+        "100mL锥形瓶",
+        "滤纸及过滤装置",
+        "移液管",
+        "100mL容量瓶",
+        "比色皿（规格需确认）"
+      ],
+      "source_documents": [
+        {
+          "name": "花椒麻度检测方法.doc",
+          "sha256": "e09847794e753bd5ddc2c8ffc445b12ad27856c7a9d30de3d8c562b7b18fdbed"
+        },
+        {
+          "name": "workflow.docx",
+          "sha256": "82f8e3ed82d802d3d9c7eff971eb89eae75b939a76646ae02c6925ed1a5b97e2"
+        }
+      ]
+    }
+  ]
+}

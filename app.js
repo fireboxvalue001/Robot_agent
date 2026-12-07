@@ -43,6 +43,9 @@ let latestPhysicalValidation = null;
 let latestReasoningTrace = null;
 let latestConditionalWorkflow = null;
 let conditionalEditorDirty = false;
+let editorFeedback = null;
+let editorRevision = 0;
+let editorController = null;
 let activeExternalPlanId = null;
 let latestSemanticSource = { type: "live" };
 let latestInputSource = "text";
@@ -345,7 +348,22 @@ function buildLegacyMetaOperationLibrary() {
 }
 
 function bindStaticEvents() {
+  $("reasoning-trace")?.addEventListener("click", event => {
+    if (!event.target.closest?.("[data-retry-editor-validation]")) return;
+    invalidateReasoningTrace("重新检查当前手工编辑草案。");
+    renderAll();
+  });
   $("clarification-checklist")?.addEventListener("click", (event) => {
+    const methodAction = event.target.closest?.("[data-save-method-draft], [data-load-method-draft]");
+    if (methodAction) {
+      if (localPlanningInProgress) return;
+      try {
+        const save = methodAction.hasAttribute("data-save-method-draft");
+        const count = configuredMethodDraft($("clarification-checklist"), latestConditionalWorkflow, window.localStorage, save ? "save" : "load");
+        showToast(count ? save ? `已保存${count}项方法填写内容，仅供编排复用` : `已填入${count}项方法内容，请核对后应用` : "没有可保存或可填入的方法内容，已填写项保持不变");
+      } catch (error) { showToast(`方法内容未保存或复用：${error.message || error}`); }
+      return;
+    }
     if (event.target.closest?.("[data-fill-draft-defaults]")) {
       if (localPlanningInProgress) return;
       const count = fillConfiguredDraftDefaults($("clarification-checklist"));
@@ -354,12 +372,17 @@ function bindStaticEvents() {
     }
     if (!event.target.closest?.("[data-apply-extraction-fields]")) return;
     if (localPlanningInProgress) return;
-    const inputs = [...$("clarification-checklist").querySelectorAll("[data-extraction-field]")].filter(input => input.value.trim());
+    const panel = event.target.closest?.(".clarification-checklist-details") || $("clarification-checklist");
+    const inputs = [...panel.querySelectorAll("[data-extraction-field]")].filter(input => {
+      if (!input.value.trim()) return false;
+      const current = latestConditionalWorkflow?.parameters?.[input.dataset.extractionField];
+      return !current || String(current.value) !== input.value.trim();
+    });
     if (!inputs.length) return showToast("请至少填写一项待补参数");
     for (const input of inputs) {
       if (!input.checkValidity()) { input.reportValidity(); return; }
     }
-    const values = inputs.map(input => `${input.dataset.draftFilled === "true" && input.value === input.dataset.draftDefault ? "【草案默认值】" : ""}${input.dataset.label}：${input.dataset.inputType === "number" || !input.dataset.inputType ? Number(input.value) : input.value}${input.dataset.unit}`).join("；");
+    const values = inputs.map(input => `${input.dataset.draftFilled === "true" && input.value === input.dataset.draftDefault ? "【草案默认值】" : ""}${input.dataset.label}：${input.dataset.inputType === "number" || !input.dataset.inputType ? Number(input.value) : input.value.replace(/[\r\n；;]+/g, "，")}${input.dataset.unit}`).join("；");
     const existing = $("clarification-input").value.trim();
     $("clarification-input").value = [existing, values].filter(Boolean).join("；");
     $("clarification-submit").click();
@@ -407,6 +430,7 @@ function bindStaticEvents() {
     semanticResultStale = $("intent-input").value.trim() !==
       String(latestSemanticMessage.originalText || "").trim();
     if (semanticResultStale) {
+      clearEditorFeedback();
       latestLocalSemanticPayload = null;
       workflow = [];
       latestReasoningTrace = null;
@@ -419,6 +443,7 @@ function bindStaticEvents() {
     if (event.ctrlKey && event.key === "Enter") generateWorkflowFromPreprocessing();
   });
   $("clear-flow").addEventListener("click", () => {
+    clearEditorFeedback();
     workflow = [];
     latestReasoningTrace = null;
     taskId = createId("task");
@@ -481,6 +506,7 @@ function bindStaticEvents() {
 }
 
 function receiveSemanticParameters(message, source = { type: "live" }) {
+  clearEditorFeedback();
   latestLocalSemanticPayload = null;
   latestSemanticMessage = message && typeof message === "object" ? message : null;
   latestSemanticSource = source;
@@ -505,6 +531,7 @@ function receiveSemanticParameters(message, source = { type: "live" }) {
 }
 
 function receivePlannerResult(message, sourceLabel = "外部任务编排接口返回") {
+  clearEditorFeedback();
   latestPlannerMessage = message && typeof message === "object" ? message : null;
   latestReasoningTrace = latestPlannerMessage?.plannerMetadata?.reasoningTrace ||
     latestPlannerMessage?.reasoning_trace || null;
@@ -614,7 +641,9 @@ function projectConditionalOperations(definition) {
     steps.push({ id: node.id, operation, params, source: "C2能力编排视图",
       evidence: ["仅供编辑；分支、循环及反馈约束保留在顶部流程中"],
       callDisplay: node.display || {}, callLabel: node.label,
-      inputBindings: node.arguments || {}, configuredStatus: node.status, configuredReason: node.reason });
+      inputBindings: node.arguments || {}, configuredStatus: node.status, configuredReason: node.reason,
+      configuredPlanningBlocked: node.planning_blocked,
+      documentStage: definition.phases?.find(phase => phase.id === node.phase_id && phase.document_step_id)?.label });
   }
   return { steps: errors.length ? [] : steps, errors };
 }
@@ -852,6 +881,7 @@ async function generateWorkflowFromPreprocessing() {
   if (localPlanningInProgress) return;
 
   const plannerMode = $("planner-mode")?.value || "deepseek";
+  clearEditorFeedback();
   latestReasoningTrace = null;
   latestConditionalWorkflow = null;
   latestPlannerMessage = null;
@@ -1023,6 +1053,7 @@ async function generateIntelligentPlan(text, modelMode, resolvedSelection = null
     receivePlannerResult({
       status: result.status === "logical_pass" ? "success" : "failed",
       workflow_definition: result.workflow_definition,
+      offlinePlannerInput: { original_text: text, planner_result: result },
       warnings: issues.map(formatPlannerIssue).filter(Boolean),
       plannerMetadata: { reasoningTrace: result.reasoning_trace || null }
     }, "通用条件流程编排接口");
@@ -1042,6 +1073,7 @@ async function generateIntelligentPlan(text, modelMode, resolvedSelection = null
   const steps = Array.isArray(result.steps) ? result.steps : [];
   const normalized = {
     type: "planner_result",
+    offlinePlannerInput: { original_text: text, planner_result: result },
     status: "success",
     workflowId: result.workflow_id || workflowId,
     operationChain: {
@@ -1277,20 +1309,75 @@ function addMetaOperation(metaId, options = {}) {
 
 function invalidateReasoningTrace(message) {
   if (latestConditionalWorkflow) conditionalEditorDirty = true;
-  if (!latestReasoningTrace) return;
-  const checks = latestReasoningTrace.validation || {};
-  [
-    "operation_ids_valid", "parameters_complete", "dependency_chain_closed",
-    "goal_coverage_complete", "ordering_valid", "evidence_valid"
-  ].forEach((key) => { checks[key] = null; });
-  checks.unresolved_goals = [message];
-  latestReasoningTrace.validation = checks;
-  latestReasoningTrace.decision = {
-    status: "LOGICAL_BLOCKED",
-    logical_executable: false,
-    physical_executable: null,
-    message
-  };
+  const revision = ++editorRevision;
+  editorController?.abort();
+  editorFeedback = {revision, status: "checking", issues: [], notice: message, execution_allowed: false};
+  const payload = {revision, reference: latestConditionalWorkflow,
+    steps: workflow.map(step => ({step_id:step.id, operation_id:step.operation.meta_operation_id,
+      operation_version:step.operation.version, arguments:step.inputBindings || step.params || {},
+      depends_on:step.dependsOn || []}))};
+  Promise.resolve().then(async () => {
+    if (revision !== editorRevision) return;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    editorController = controller;
+    const timer = controller && window.setTimeout ? window.setTimeout(() => controller.abort(), 10000) : null;
+    try {
+      const response = await fetch("/api/planner/editor/validate", {method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload), ...(controller ? {signal:controller.signal} : {})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail :
+        response.status === 404 ? "实时校验接口尚未加载，请重启后端服务" : `校验请求未被接受（HTTP ${response.status}）`);
+      if (revision !== editorRevision) return;
+      if (result.revision !== revision || !["valid","needs_input","invalid"].includes(result.status) || !Array.isArray(result.issues)) {
+        throw new Error("校验服务返回格式不正确");
+      }
+      editorFeedback = {...result, execution_allowed:false, physical_ready:false};
+    } catch (error) {
+      if (revision !== editorRevision) return;
+      editorFeedback = {revision,status:"unavailable",execution_allowed:false,issues:[],
+        notice:`实时校验暂不可用：${error.name === "AbortError" ? "请求超时" : error.message || error}。卡片已保留，继续修改可重试。`};
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
+    }
+    if (revision === editorRevision) renderAll();
+  });
+}
+
+function clearEditorFeedback() {
+  editorRevision++;
+  editorController?.abort();
+  editorController = null;
+  editorFeedback = null;
+}
+
+function editorFeedbackStatus() {
+  if (!editorFeedback) return null;
+  if (editorFeedback.status === "checking") return {label:"实时校验中",tone:"warn"};
+  if (editorFeedback.status === "unavailable") return {label:"实时校验服务不可用",tone:"warn"};
+  if (editorFeedback.status === "invalid") return {label:`实时校验：${editorFeedback.error_count}处问题`,tone:"error"};
+  if (editorFeedback.status === "needs_input") return {label:`实时校验：待完善${editorFeedback.pending_count}项`,tone:"warn"};
+  return {label:"实时校验通过 · 仅编辑草案",tone:"warn"};
+}
+
+function removeWorkflowStep(id) {
+  if (!workflow.some(step => step.id === id)) return false;
+  workflow = workflow.filter(step => step.id !== id);
+  invalidateReasoningTrace("已删除卡片，自动检查剩余操作与数据依赖。");
+  resetExecutionState();
+  renderAll();
+  return true;
+}
+
+function moveWorkflowStep(id, targetId) {
+  const from = workflow.findIndex(step => step.id === id);
+  const to = workflow.findIndex(step => step.id === targetId);
+  if (from < 0 || to < 0 || from === to) return false;
+  const [moved] = workflow.splice(from, 1);
+  workflow.splice(to, 0, moved);
+  invalidateReasoningTrace("已调整卡片顺序，自动检查先后条件与数据依赖。");
+  resetExecutionState();
+  renderAll();
+  return true;
 }
 
 function appendFloorTransport(destinationFloor, targetCount, timing) {
@@ -1637,6 +1724,13 @@ function validateWorkflow() {
     });
   }
 
+  if (editorFeedback) {
+    physicalReady = false;
+    for (const issue of editorFeedback.issues || []) {
+      issues.push({id:issue.step_id || undefined, warning:issue.severity === "warning", message:issue.message});
+    }
+    return {semanticReady:editorFeedback.status === "valid" && !issues.some(i=>!i.warning),physicalReady:false,issues};
+  }
   if (latestConditionalWorkflow) {
     physicalReady = false;
     if (conditionalEditorDirty || !latestReasoningTrace?.decision?.logical_executable) {
@@ -1646,7 +1740,9 @@ function validateWorkflow() {
     }
     workflow.forEach((step) => {
       if (step.configuredStatus && step.configuredStatus !== "covered") {
-        issues.push({ id: step.id, message: step.configuredReason || "此操作仍有待补条件" });
+        issues.push({ id: step.id, warning: Boolean(latestConditionalWorkflow.readiness &&
+          step.configuredStatus === "needs_input" && step.configuredPlanningBlocked === false),
+          message: step.configuredReason || "此操作仍有待补条件" });
       }
     });
   }
@@ -1717,6 +1813,9 @@ function renderAll() {
 function getExecutionArchiveSnapshot() {
   if (!latestConditionalWorkflow && !workflow.length) return null;
   const conditional = Boolean(latestConditionalWorkflow);
+  const recordNodes = conditionalEditorDirty ? workflow.map(step => ({id:step.id,label:step.callLabel || step.operation.name,
+    operation_name:step.operation.name,operation_id:step.operation.meta_operation_id,arguments:step.inputBindings || step.params,
+    display:step.callDisplay,input_bindings:step.inputBindings || step.params})) : latestConditionalWorkflow?.nodes;
   const validation = validateWorkflow();
   return {
     task_id: taskId,
@@ -1728,11 +1827,12 @@ function getExecutionArchiveSnapshot() {
       reasoning_trace: latestReasoningTrace,
       definition: conditional ? latestConditionalWorkflow : createTaskHandoff(validation),
       editor_projection: conditional ? { dirty: conditionalEditorDirty, execution_allowed: false,
+        live_validation: editorFeedback,
         steps: workflow.map((step) => ({ step_id: step.id, operation_id: step.operation.meta_operation_id,
           operation_version: step.operation.version, params: step.params, input_bindings: step.inputBindings || {}, display: step.callDisplay || {} })) } : null
     },
     execution_run: conditional ? { status: "not_started", started_at: null, finished_at: null } : executionRun,
-    execution_records: conditional ? latestConditionalWorkflow.nodes.map((node) => ({
+    execution_records: conditional ? recordNodes.map((node) => ({
       step_id: node.id, name: OperationDisplay.describe({ label: node.label || node.id, display: node.display,
         capabilityName: node.operation_name, bindings: node.arguments, parameters: latestConditionalWorkflow.parameters }).title,
       capability_name: node.operation_name || null, meta_operation_id: node.operation_id || null,
@@ -1749,6 +1849,14 @@ function renderReasoningTrace() {
   const container = $("reasoning-trace");
   const decisionNode = $("reasoning-decision");
   if (!container || !decisionNode) return;
+  if (editorFeedback) {
+    const status = editorFeedbackStatus();
+    decisionNode.textContent = status.label;
+    decisionNode.className = `trace-decision ${status.tone === "error" ? "blocked" : "pending"}`;
+    container.innerHTML = renderEditorFeedback(workflow, editorFeedback, latestConditionalWorkflow);
+    $("clarification-hint").textContent = "操作卡片修改后自动检查当前顺序和输入；具体问题会标在对应卡片上，不需要每次重新调用AI。";
+    return;
+  }
   const trace = latestReasoningTrace;
   if (!trace) {
     const questions = latestSemanticMessage?.clarification?.questions || [];
@@ -1775,7 +1883,9 @@ function renderReasoningTrace() {
   };
   const decisionClass = decision.status === "PHYSICAL_BLOCKED" ? "blocked" : decision.logical_executable ? "pass" :
     (decision.status === "ANALYZING" ? "pending" : "blocked");
-  decisionNode.textContent = decisionLabels[decision.status] || decision.status || "未知状态";
+  decisionNode.textContent = !conditionalEditorDirty && decision.logical_executable && latestConditionalWorkflow?.readiness?.draft_ready
+    ? latestConditionalWorkflow.external_modules?.length ? "流程草案已生成 · 外部模块待就绪" : "流程草案已生成 · 执行条件待就绪"
+    : decisionLabels[decision.status] || decision.status || "未知状态";
   decisionNode.className = `trace-decision ${decisionClass}`;
 
   const facts = (trace.facts || []).map((fact) => `
@@ -2012,10 +2122,13 @@ function traceDisplayValue(value) {
 }
 
 function semanticStageStatus(validation) {
+  if (editorFeedback) return editorFeedbackStatus();
   const present = workflow.length > 0 || isDataCalculationOnly() || Boolean(latestConditionalWorkflow);
   if (!present) return {label: "待生成", tone: ""};
   if (conditionalEditorDirty) return {label: "待重新校验", tone: "warn"};
-  if (validation.semanticReady) return {label: isDataCalculationOnly() ? "计算流程已匹配" : "匹配通过", tone: "pass"};
+  if (validation.semanticReady) return latestConditionalWorkflow?.readiness
+    ? {label: latestConditionalWorkflow.external_modules?.length ? "草案已生成 · 外部模块待就绪" : "草案已生成 · 执行前待确认", tone: "warn"}
+    : {label: isDataCalculationOnly() ? "计算流程已匹配" : "匹配通过", tone: "pass"};
   const decision = latestReasoningTrace?.decision?.status;
   const fields = latestConditionalWorkflow?.clarifications || [];
   const hasError = ["MODEL_ERROR", "UNSUPPORTED", "LOGICAL_BLOCKED"].includes(decision) ||
@@ -2038,11 +2151,14 @@ function renderFlow(validation) {
     const calculations = latestConditionalWorkflow.nodes.filter(node => node.kind === "compute");
     $("semantic-flow").innerHTML = `<li class="empty" role="status"><strong>已生成 ${calculations.length} 个软件计算步骤</strong><p>${calculations.map(node => escapeHtml(node.label)).join("；")}</p><p>本任务仅处理已有数据，无需添加机器人或仪器元操作；输入数据、依赖与计算规则见顶部流程。</p></li>`;
   }
-  const globalIssues = validation.issues.filter((issue) => !issue.id && !issue.physical);
+  const globalIssues = validation.issues.filter((issue) => !issue.physical && !issue.warning);
   const status = semanticStageStatus(validation);
   const clarificationInC1 = latestConditionalWorkflow?.clarifications?.length && !conditionalEditorDirty && status.tone !== "error";
   if (globalIssues.length && !clarificationInC1) {
-    const detail = globalIssues.map(issue => `<p>${escapeHtml(issue.message)}</p>`).join("");
+    const detail = globalIssues.map(issue => {
+      const step = issue.id && workflow.find(item => item.id === issue.id);
+      return `<p>${escapeHtml(step ? `${step.callLabel || step.operation.name}：${issue.message}` : issue.message)}</p>`;
+    }).join("");
     $("semantic-flow").innerHTML = `<li class="flow-validation-notice" role="status"><strong>${escapeHtml(status.label)}</strong>${detail}</li>` + $("semantic-flow").innerHTML;
   }
   $("physical-flow").innerHTML = workflow.map((step, index) =>
@@ -2051,17 +2167,9 @@ function renderFlow(validation) {
   if (calculationOnly) {
     $("physical-flow").innerHTML = '<li class="empty" role="status">本任务仅使用已有数据进行软件计算，无需机械臂、加热或称量动作。测量来源、单位和数据有效性仍须核对；此提示不表示已经完成计算或生成实验结果。</li>';
   }
-  if (latestConditionalWorkflow?.physical_requirements?.length) {
-    const requirements = latestConditionalWorkflow.physical_requirements;
-    $("physical-flow").innerHTML = `<li class="flow-validation-notice"><details><summary>设备与现场条件待确认（${requirements.length}组）</summary>${requirements.map(item => `<article><p><b>${escapeHtml(item.label)}</b></p><p>${escapeHtml(item.instruction)}</p><ul>${(item.checks || []).map(check => `<li>${escapeHtml(check)}</li>`).join("")}</ul></article>`).join("")}</details></li>` + $("physical-flow").innerHTML;
-  }
-
   document.querySelectorAll(".flow-remove").forEach((button) => {
     button.addEventListener("click", () => {
-      workflow = workflow.filter((step) => step.id !== button.dataset.id);
-      invalidateReasoningTrace("流程已手动删除元操作，需要重新进行AI编排和C2校验。");
-      resetExecutionState();
-      renderAll();
+      removeWorkflowStep(button.dataset.id);
     });
   });
 
@@ -2074,13 +2182,8 @@ function renderFlow(validation) {
       event.preventDefault();
       const sourceId = event.dataTransfer.getData("text/workflow-step");
       const sourceIndex = workflow.findIndex((step) => step.id === sourceId);
-      const targetIndex = workflow.findIndex((step) => step.id === card.dataset.stepId);
-      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
-      const [moved] = workflow.splice(sourceIndex, 1);
-      workflow.splice(targetIndex, 0, moved);
-      invalidateReasoningTrace("流程顺序已被手动调整，需要重新进行AI编排和顺序校验。");
-      resetExecutionState();
-      renderAll();
+      if (sourceIndex < 0) return;
+      moveWorkflowStep(sourceId, card.dataset.stepId);
     });
   });
 
@@ -2103,16 +2206,23 @@ function renderFlowCard(step, index, validation, physicalStage) {
   const message = physicalStage
     ? physicalMessage(step)
     : (issue?.message || `元操作包含 ${step.operation.internal_operations.length} 个内部小操作`);
-  const parameterSummary = step.callDisplay?.fields ? call.summary : formatParameterSummary(step.params);
+  const external = Boolean(latestConditionalWorkflow?.external_modules?.length);
+  const deferredBindings = Object.entries(step.params).filter(([,v]) => external && v && typeof v === "object" &&
+    (v.resource_ref || v.parameter_ref));
+  const visibleParams = Object.fromEntries(Object.entries(step.params).filter(([k]) => !deferredBindings.some(([name]) => name === k)));
+  const parameterSummary = step.callDisplay?.fields ? call.summary : formatParameterSummary(visibleParams);
   return `
     <li class="flow-card flow-${escapeHtml(step.operation.category)} ${issue ? "warn" : ""}" data-step-id="${escapeHtml(step.id)}"
         ${physicalStage ? "" : 'draggable="true"'}>
       <span class="flow-index">${index + 1}</span>
       <div class="flow-main">
         <strong>${escapeHtml(call.title)}</strong>
+        ${step.documentStage ? `<span class="flow-meta">文档阶段：${escapeHtml(step.documentStage)}</span>` : ""}
+        ${step.operation.category === "lab" ? '<span class="flow-meta">实验室环境类（底色表示类别，不代表报错）</span>' : ""}
         ${call.title !== step.operation.name ? `<span class="flow-meta">使用能力：${escapeHtml(step.operation.name)}</span>` : ""}
         <code>${escapeHtml(step.operation.meta_operation_id)}</code>
         ${parameterSummary ? `<span class="flow-params">${escapeHtml(parameterSummary)}</span>` : ""}
+        ${deferredBindings.length ? `<details class="flow-interface-bindings"><summary>外部接口待就绪（无需填写内部编号）</summary><span class="flow-params">${escapeHtml(formatParameterSummary(Object.fromEntries(deferredBindings)))}</span></details>` : ""}
         <span class="flow-meta">${escapeHtml(message)}</span>
       </div>
       ${physicalStage ? "" : `<button class="flow-remove" data-id="${escapeHtml(step.id)}" title="移除">×</button>`}
@@ -2457,5 +2567,30 @@ function showToast(message) {
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
+
+window.getOfflineEvaluationInput = () => {
+  if (!latestPlannerMessage) throw new Error("请先生成编排结果");
+  if (conditionalEditorDirty) throw new Error("当前为手工编辑草案，实时校验结果见流程区；原始条件流程未自动重建，不能直接用于原计划的执行对照。");
+  if (semanticResultStale) throw new Error("输入已修改，请先更新编排结果再验证");
+  const saved = latestPlannerMessage.offlinePlannerInput;
+  if (saved?.original_text && saved.original_text.trim() !== $("intent-input").value.trim()) {
+    throw new Error("当前输入与编排结果不一致，请先重新编排");
+  }
+  return JSON.parse(JSON.stringify({ kind: "offline_plan_input", version: 1,
+    ...(saved || { planner_result: latestPlannerMessage }) }));
+};
+
+document.getElementById("offline-export-plan")?.addEventListener("click", () => {
+  if (!latestPlannerMessage) return showToast("请先生成编排结果");
+  let payload;
+  try { payload = window.getOfflineEvaluationInput(); }
+  catch (error) { return showToast(error.message); }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "offline-plan-input.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 initialize();

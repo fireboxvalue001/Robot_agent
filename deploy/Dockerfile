@@ -21,6 +21,8 @@ COPY backend/ ./backend/
 COPY data/ ./data/
 COPY knowledge/ ./knowledge/
 COPY schemas/ ./schemas/
+COPY offline_eval.py offline_plan_adapter.py offline_experiment.py ./
+COPY examples/offline-eval-suite.json ./examples/
 COPY *.html *.js *.css ./
 USER 10001:10001
 EXPOSE 8877

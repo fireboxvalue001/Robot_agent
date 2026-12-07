@@ -230,6 +230,13 @@
   box-shadow: inset 0 0 0 1px rgba(255, 173, 92, 0.18);
 }
 
+.flow-interface-bindings {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .button.compact {
   padding: 7px 11px;
   background: #245fc7;
