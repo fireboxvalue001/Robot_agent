@@ -14,7 +14,8 @@ class DraftDefaultTests(unittest.TestCase):
         result = plan_conditional(request, None)
         workflow = result["workflow_definition"]
         fields = {item["field"]: item for item in workflow["clarifications"] if item["kind"] == "parameter"}
-        self.assertEqual(fields["max_cycles"]["draft_default"], 5)
+        self.assertEqual(set(fields), {"sample_target_g"})
+        self.assertEqual(fields["sample_target_g"]["draft_default"], 5)
         self.assertNotIn("max_cycles", workflow["parameters"])
         self.assertTrue(all("draft_default" in item for item in fields.values()))
         self.assertFalse(workflow["execution_allowed"])
@@ -31,7 +32,9 @@ class DraftDefaultTests(unittest.TestCase):
         self.assertFalse(workflow["methods"]["solvent_removal_method"]["approved"])
         self.assertEqual(workflow["physical_requirements"][0]["status"], "pending")
         self.assertTrue(workflow["usage_prerequisites"])
-        self.assertEqual(workflow["parameters"]["max_cycles"]["source"], "draft_default")
+        self.assertEqual(workflow["parameters"]["sample_target_g"]["source"], "draft_default")
+        self.assertNotIn("max_cycles", workflow["parameters"])
+        self.assertTrue(any(item["field"] == "max_cycles" for item in workflow["pending_requirements"]))
         self.assertFalse(workflow["execution_allowed"])
 
     def test_provenance_survives_ai_extraction(self):

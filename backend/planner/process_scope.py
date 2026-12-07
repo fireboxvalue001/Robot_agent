@@ -6,6 +6,7 @@ import re
 
 from .model import PlannerModelError
 from .scenarios import get_entry, local_json
+from .extraction_policy import scope_module_projection
 
 BRANCHES = ("next", "on_pass", "on_fail", "on_error", "on_timeout", "on_limit")
 
@@ -59,6 +60,7 @@ def _pending(original, catalog, info, issues):
             {"id": "scope_gate", "kind": "guard", "label": "选择本次需要的操作", "phase_id": "scope", "requires": ["requested_scope"], "on_pass": "scope_complete", "on_fail": "scope_review"},
             {"id": "scope_complete", "kind": "end", "label": "范围确认后重新编排", "phase_id": "scope", "requires": []},
             {"id": "scope_review", "kind": "end", "label": "补充操作范围", "phase_id": "scope", "requires": []}])
+    scope_module_projection(scenario)
     return scenario, {**info, "mode": "needs_selection", "selected_segments": []}, issues
 
 
@@ -263,4 +265,5 @@ def _instantiate(original, catalog, selected, info):
     info.update(selected_segments=[{"id": s["id"], "label": s["label"]} for s in segments],
         supporting_steps=[originals[id_]["label"] for id_ in safety_ids] + [originals[id_]["label"] for s in segments for id_ in s.get("support_after_nodes", [])],
         omitted_segments=[s["label"] for s in catalog["segments"] if s["id"] not in selected], external_inputs=list(external_map))
+    scope_module_projection(scenario)
     return scenario

@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+from .extraction_policy import apply_extraction_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -411,7 +412,7 @@ def build():
             phase["diagram"] = {"subtitle": "切块边长{{cut_size_cm}} cm；每样两份独立平行样"}
         elif phase["id"] == "disassembly":
             phase["diagram"] = {"combine_with": "solvent_removal", "combined_label": "9. 停热拆卸与二氯甲烷去除"}
-    write("knowledge/planner_scenarios/leather_extraction.json", {
+    write("knowledge/planner_scenarios/leather_extraction.json", apply_extraction_policy({
         "knowledge_id": "autolab.planner.leather_fat_extraction", "version": "0.4.0", "scenario_id": "leather_fat_extraction",
         "review_status": "draft", "source": "油脂抽提实验步骤(第一次修订).docx及用户2026-11-04确认的实际挥发流程；参照QB/T 2718—2018，未逐条核验标准全文",
         "scope": "按实际实验流程编排称量瓶恒重、3mm剪碎混匀、皮样恒重、干样装筒、空瓶恒重、抽提室分段加液、至少30次加热后完整虹吸、通风橱内原工位挥发去除、萃取物恒重和实际干样质量计算；不采用水分校正或蒸馏冷凝回收，不执行硬件。",
@@ -428,7 +429,7 @@ def build():
                 "review_notice": "维护者需根据现场设备和适用标准审核，方法描述不自动授权实机执行。", "format": "可以补充设备型号、运行条件、适用标准名称及版本；未知项保留待确认。"}}],
         "limits": {"loop_limit_parameter": "max_cycles", "on_limit": "stop_and_request_review", "on_timeout": "stop_and_request_review"},
         "parameters": parameters, "nodes": nodes,
-    })
+    }))
     resources_path = ROOT / "data/leather-extraction-resources.json"
     if not resources_path.exists():
         write("data/leather-extraction-resources.json", {

@@ -1,6 +1,6 @@
 {
   "knowledge_id": "autolab.planner.leather_fat_extraction",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "scenario_id": "leather_fat_extraction",
   "review_status": "draft",
   "source": "油脂抽提实验步骤(第一次修订).docx及用户2026-11-04确认的实际挥发流程；参照QB/T 2718—2018，未逐条核验标准全文",
@@ -27,7 +27,12 @@
     {
       "id": "task_entry",
       "label": "任务入口与环境安全检查",
-      "exception": false
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "检查通风，核对样品与器具"
+      }
     },
     {
       "id": "weighing",
@@ -40,7 +45,9 @@
           "否：再次干燥",
           "冷却、称量"
         ],
-        "limit_ref": "max_cycles"
+        "limit_ref": "max_cycles",
+        "user_facing": true,
+        "preserve_title": true
       }
     },
     {
@@ -48,7 +55,9 @@
       "label": "2. 皮革剪碎与混匀",
       "exception": false,
       "diagram": {
-        "subtitle": "切块边长{{cut_size_cm}} cm；每样两份独立平行样"
+        "subtitle": "切成边长约{{cut_size_cm}}cm的小块并混匀；每样两份独立平行样",
+        "user_facing": true,
+        "preserve_title": true
       }
     },
     {
@@ -62,13 +71,20 @@
           "否：再次干燥",
           "冷却、称量"
         ],
-        "limit_ref": "max_cycles"
+        "limit_ref": "max_cycles",
+        "user_facing": true,
+        "preserve_title": true
       }
     },
     {
       "id": "sample",
       "label": "4. 干样称量与滤纸筒装填",
-      "exception": false
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "称取本次目标量的干样装入滤纸筒，上下覆盖薄层脱脂棉"
+      }
     },
     {
       "id": "empty",
@@ -81,26 +97,42 @@
           "否：再次干燥",
           "冷却、称量"
         ],
-        "limit_ref": "max_cycles"
+        "limit_ref": "max_cycles",
+        "user_facing": true,
+        "preserve_title": true
       }
     },
     {
       "id": "assembly",
-      "label": "6. 抽提室加液与装置安装",
-      "exception": false
+      "label": "6. 索氏抽提器加液与安装",
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "从索氏抽提器的抽提室上口加液；首次虹吸后补至约半高"
+      },
+      "document_label": "6. 抽提室加液与装置安装"
     },
     {
       "id": "startup",
       "label": "7. 冷凝检查与抽提启动",
-      "exception": false
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "先确认冷凝水正常流通，再启动抽提加热"
+      }
     },
     {
       "id": "extraction",
-      "label": "8. 索氏抽提与独立工位计数",
+      "label": "8. 索氏抽提与回流计数",
       "exception": false,
       "diagram": {
-        "subtitle": "各工位≥{{minimum_reflux_cycles}}次；加液虹吸不计数"
-      }
+        "subtitle": "每份试样完成至少{{minimum_reflux_cycles}}次完整回流；加液虹吸不计数",
+        "user_facing": true,
+        "preserve_title": true
+      },
+      "document_label": "8. 索氏抽提与独立工位计数"
     },
     {
       "id": "disassembly",
@@ -108,13 +140,21 @@
       "exception": false,
       "diagram": {
         "combine_with": "solvent_removal",
-        "combined_label": "9. 停热拆卸与二氯甲烷去除"
+        "combined_label": "9. 停热拆卸与二氯甲烷去除",
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "萃取液回原瓶后停热、冷却拆卸，再在通风橱内原工位挥发除溶剂\n无可见游离溶剂仅为停止参考，保留后续残留检查"
       }
     },
     {
       "id": "solvent_removal",
       "label": "挥发除溶剂与后续准入检查",
-      "exception": false
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "在通风橱内按既定方法挥发除去二氯甲烷，保留残留检查"
+      }
     },
     {
       "id": "final",
@@ -127,18 +167,30 @@
           "否：再次干燥",
           "冷却、称量"
         ],
-        "limit_ref": "max_cycles"
+        "limit_ref": "max_cycles",
+        "user_facing": true,
+        "preserve_title": true
       }
     },
     {
       "id": "result",
       "label": "11. 含量计算与结果汇总",
-      "exception": false
+      "exception": false,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "由空瓶、抽提后总质量和实际投入干样质量计算含量"
+      }
     },
     {
       "id": "exceptions",
       "label": "异常停止与人工复核",
-      "exception": true
+      "exception": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止相关设备，保留记录并人工检查"
+      }
     }
   ],
   "resource_file": "data/leather-extraction-resources.json",
@@ -190,8 +242,10 @@
         "剪切"
       ],
       "integer": true,
-      "draft_default": 100,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "motion_control",
+      "source_policy": "external_module",
+      "instruction": "由机器人动作控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "max_collection_actions": {
       "label": "碎屑收集最大次数",
@@ -203,8 +257,10 @@
         "收集"
       ],
       "integer": true,
-      "draft_default": 20,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "motion_control",
+      "source_policy": "external_module",
+      "instruction": "由机器人动作控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "sample_dry_temperature_c": {
       "label": "皮样干燥温度",
@@ -367,9 +423,10 @@
         "空抽提瓶"
       ],
       "integer": false,
-      "instruction": "修订稿仅给出空瓶首次6 h，未明确复烘时长。请依据确认的方法补充，不自动套用其他阶段。",
-      "draft_default": 60,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "instruction": "由干燥方法模块按确认的方法和设备配置提供，不由用户或AI填入。",
+      "stage": "execution",
+      "provider": "drying_method",
+      "source_policy": "external_module"
     },
     "final_threshold_mg": {
       "label": "最终恒重阈值",
@@ -393,8 +450,12 @@
         "抽提样品"
       ],
       "integer": false,
-      "default": 5,
-      "document_quote": "取约5 g左右皮革样品；实际质量以称量结果为准"
+      "document_quote": "取约5 g左右皮革样品；实际质量以称量结果为准",
+      "type": "number",
+      "stage": "planning",
+      "parameter_role": "experiment_input",
+      "draft_default": 5,
+      "draft_default_note": "原文为约5g的目标取样量；由用户核对后选择，不是实际投入质量。"
     },
     "solvent_ml": {
       "label": "二氯甲烷单次加液量",
@@ -405,9 +466,10 @@
         "二氯甲烷"
       ],
       "integer": false,
-      "instruction": "填写设备与方法允许的单次计量加液量，不是预计总用量；首次虹吸及半高由液位反馈判定，总加入量需累计且不得超过设备容量。",
-      "draft_default": 10,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "instruction": "由加液与液位控制模块按确认的方法和设备配置提供，不由用户或AI填入。",
+      "stage": "execution",
+      "provider": "liquid_control",
+      "source_policy": "external_module"
     },
     "max_doses": {
       "label": "单阶段加液最大次数",
@@ -418,9 +480,10 @@
         "加液"
       ],
       "integer": true,
-      "instruction": "由维护者确认单阶段加液次数保护上限；达到上限停下复核，不能以次数或时间代替液位检查。",
-      "draft_default": 20,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "instruction": "由加液与液位控制模块按确认的方法和设备配置提供，不由用户或AI填入。",
+      "stage": "execution",
+      "provider": "liquid_control",
+      "source_policy": "external_module"
     },
     "bath_temperature_c": {
       "label": "抽提工位加热温度",
@@ -432,8 +495,10 @@
         "加热"
       ],
       "integer": false,
-      "draft_default": 60,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "thermal_control",
+      "source_policy": "external_module",
+      "instruction": "由温控与设备安全模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "minimum_reflux_cycles": {
       "label": "最低回流循环次数",
@@ -445,7 +510,8 @@
       ],
       "integer": true,
       "default": 30,
-      "document_quote": "修订稿：各工位分别完成至少30次完整回流—虹吸循环；加液虹吸不计数"
+      "document_quote": "修订稿：各工位分别完成至少30次完整回流—虹吸循环；加液虹吸不计数",
+      "parameter_role": "experiment_requirement"
     },
     "extraction_timeout_hours": {
       "label": "抽提最长允许时长",
@@ -456,8 +522,10 @@
         "抽提"
       ],
       "integer": false,
-      "draft_default": 8,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "process_control",
+      "source_policy": "external_module",
+      "instruction": "由过程监测模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "evaporation_temperature_c": {
       "label": "挥发除溶剂加热温度",
@@ -469,9 +537,10 @@
         "溶剂去除"
       ],
       "integer": false,
-      "instruction": "需与已审核实际挥发方法及原工位一致。填写温度不能批准方法或确认设备适用性。",
-      "draft_default": 40,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "instruction": "由温控与设备安全模块按确认的方法和设备配置提供，不由用户或AI填入。",
+      "stage": "execution",
+      "provider": "thermal_control",
+      "source_policy": "external_module"
     },
     "monitor_minutes": {
       "label": "回流检查间隔",
@@ -483,8 +552,10 @@
         "检查间隔"
       ],
       "integer": false,
-      "draft_default": 1,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "process_control",
+      "source_policy": "external_module",
+      "instruction": "由过程监测模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "cool_limit_c": {
       "label": "允许拆卸温度上限",
@@ -495,8 +566,10 @@
         "拆卸"
       ],
       "integer": false,
-      "draft_default": 30,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "thermal_control",
+      "source_policy": "external_module",
+      "instruction": "由温控与设备安全模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "max_cycles": {
       "label": "恒重最大循环次数",
@@ -507,8 +580,10 @@
         "循环"
       ],
       "integer": true,
-      "draft_default": 5,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "process_control",
+      "source_policy": "external_module",
+      "instruction": "由过程监测模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "cool_timeout_minutes": {
       "label": "冷却最长等待时长",
@@ -519,8 +594,10 @@
         "冷却"
       ],
       "integer": false,
-      "draft_default": 60,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "process_control",
+      "source_policy": "external_module",
+      "instruction": "由过程监测模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "residue_dry_temperature_c": {
       "label": "萃取物干燥温度",
@@ -570,9 +647,10 @@
         "冷却"
       ],
       "integer": false,
-      "instruction": "修订稿给出萃取物首轮冷却30 min，但未明确复烘后冷却时长；请按确认条件补充。",
-      "draft_default": 30,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "instruction": "由干燥方法模块按确认的方法和设备配置提供，不由用户或AI填入。",
+      "stage": "execution",
+      "provider": "drying_method",
+      "source_policy": "external_module"
     },
     "solvent_timeout_minutes": {
       "label": "溶剂去除最长时长",
@@ -583,8 +661,10 @@
         "溶剂去除"
       ],
       "integer": false,
-      "draft_default": 120,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "process_control",
+      "source_policy": "external_module",
+      "instruction": "由过程监测模块按确认的方法和设备配置提供，不由用户或AI填入。"
     },
     "siphon_timeout_minutes": {
       "label": "单次虹吸完成最长等待",
@@ -595,8 +675,10 @@
         "虹吸"
       ],
       "integer": false,
-      "draft_default": 10,
-      "draft_default_note": "系统编排草案示例，非标准规定或设备推荐值；须按设备容量、方法和现场条件核对，未经审核不得用于实机。"
+      "stage": "execution",
+      "provider": "liquid_control",
+      "source_policy": "external_module",
+      "instruction": "由加液与液位控制模块按确认的方法和设备配置提供，不由用户或AI填入。"
     }
   },
   "nodes": [
@@ -6841,6 +6923,78 @@
       "requires": [],
       "phase_id": "exceptions",
       "display": {}
+    }
+  ],
+  "external_modules": [
+    {
+      "id": "motion_control",
+      "label": "机器人动作控制模块",
+      "status": "pending",
+      "parameter_fields": [
+        "max_cut_actions",
+        "max_collection_actions"
+      ],
+      "responsibilities": [
+        "剪切和碎屑收集次数保护",
+        "返回完成或停止反馈"
+      ]
+    },
+    {
+      "id": "liquid_control",
+      "label": "加液与液位控制模块",
+      "status": "pending",
+      "parameter_fields": [
+        "solvent_ml",
+        "max_doses",
+        "siphon_timeout_minutes"
+      ],
+      "responsibilities": [
+        "单次计量剂量、容量及加液上限",
+        "由实际液位和虹吸反馈判断加液完成"
+      ]
+    },
+    {
+      "id": "thermal_control",
+      "label": "温控与设备安全模块",
+      "status": "pending",
+      "parameter_fields": [
+        "bath_temperature_c",
+        "evaporation_temperature_c",
+        "cool_limit_c"
+      ],
+      "responsibilities": [
+        "抽提和挥发工位的控温配置",
+        "安全拆卸温度、互锁及停止反馈"
+      ]
+    },
+    {
+      "id": "process_control",
+      "label": "过程监测模块",
+      "status": "pending",
+      "parameter_fields": [
+        "extraction_timeout_hours",
+        "monitor_minutes",
+        "max_cycles",
+        "cool_timeout_minutes",
+        "solvent_timeout_minutes"
+      ],
+      "responsibilities": [
+        "轮询间隔、安全超时与重复保护",
+        "实际循环计数、状态反馈和异常停止，不用时间推算回流次数"
+      ]
+    },
+    {
+      "id": "drying_method",
+      "label": "干燥方法模块",
+      "status": "pending",
+      "parameter_fields": [
+        "empty_repeat_dry_minutes",
+        "residue_repeat_cool_minutes"
+      ],
+      "responsibilities": [
+        "按确认方法提供原文未明确的复烘或冷却条件",
+        "不得从其他阶段借用时长"
+      ]
     }
   ]
 }

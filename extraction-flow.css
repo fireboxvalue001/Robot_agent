@@ -34,7 +34,8 @@
 .clarification-field > b { color:#f1e3b6; font-size:14px; }
 .clarification-field > small { color:#afbed0; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .clarification-number { display:flex; align-items:center; gap:10px; }
-.clarification-number input,.clarification-number select { width:100%; min-width:0; box-sizing:border-box; border:1px solid #65738b; border-radius:5px; padding:9px; background:#0a101a; color:#f1f5fc; font:inherit; }
+.clarification-number input,.clarification-number select,.clarification-number textarea { width:100%; min-width:0; box-sizing:border-box; border:1px solid #65738b; border-radius:5px; padding:9px; background:#0a101a; color:#f1f5fc; font:inherit; }
+.clarification-number textarea { resize:vertical; line-height:1.5; }
 .clarification-number > span { color:#d0def2; min-width:30px; font-size:13px; }
 .clarification-blocker { padding:12px; border-left:3px solid #efbc64; background:#29251c; margin-bottom:14px; color:#efdcaf; }
 .clarification-blocker p,.clarification-blocker small { font-size:13px; line-height:1.6; }
@@ -49,3 +50,8 @@
 .flow-validation-notice ul { padding-left:20px; font-size:12px; }
 .clarification-complete { color:#68d7a1; }
 .clarification-method-review { margin-top:14px; }
+.extraction-chart .flow-requirement { cursor:pointer; text-decoration:none; }
+.extraction-chart .flow-requirement text { fill:#ffd079; font-weight:700; text-decoration:underline; }
+.extraction-chart .flow-requirement-phase text { fill:#ffe1e6; }
+.extraction-chart .flow-requirement:hover text,.extraction-chart .flow-requirement:focus text { fill:#fff3d6; text-decoration-thickness:2px; }
+.flow-jump-target { outline:3px solid #ffc25a; outline-offset:5px; scroll-margin:90px; border-radius:5px; }

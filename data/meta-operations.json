@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.10.0",
+  "schema_version": "1.12.0",
   "library_id": "autolab.vd10.meta_operations",
-  "updated_at": "2026-12-03T00:00:00Z",
+  "updated_at": "2026-12-07T00:00:00Z",
   "categories": [
     {
       "id": "instrument",
@@ -113,6 +113,36 @@
     {
       "id": "vibration_feeder",
       "name": "振动送料装置",
+      "status": "interface_only"
+    },
+    {
+      "id": "liquid_dispenser",
+      "name": "电控加液装置",
+      "status": "interface_only"
+    },
+    {
+      "id": "magnetic_stirrer",
+      "name": "磁力搅拌器",
+      "status": "interface_only"
+    },
+    {
+      "id": "uv_spectrophotometer",
+      "name": "紫外分光光度计",
+      "status": "interface_only"
+    },
+    {
+      "id": "volumetric_station",
+      "name": "定容装置",
+      "status": "interface_only"
+    },
+    {
+      "id": "filtration_station",
+      "name": "过滤收集装置",
+      "status": "interface_only"
+    },
+    {
+      "id": "gravimetric_doser",
+      "name": "按质量加样装置（待适配）",
       "status": "interface_only"
     }
   ],
@@ -12055,6 +12085,1515 @@
         "hardware_binding": "pending"
       },
       "instrument_id": "vibration_feeder"
+    },
+    {
+      "id": "liquid_dispenser.meta.dispense",
+      "version": "1.0.0",
+      "name": "向指定容器定量加液",
+      "category": "instrument",
+      "description": "一次定量加液；抓取、定位与完成检查由流程单独安排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "用户提供的索氏提取器功能表及模拟场景说明",
+        "sections": [
+          "功能级操作"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "target_object_id",
+          "volume_ml",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "volume_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "dispensed"
+        ],
+        "properties": {
+          "dispensed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "liquid_dispenser.action.dispense",
+            "name": "向指定容器定量加液",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "target_object_id": "inputs.target_object_id",
+              "volume_ml": "inputs.volume_ml",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、对象、接近位姿和控制配置已登记并验证",
+        "反馈及异常停止接口可用；化学相容性与方法经负责人确认"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "soxhlet_simulation",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "liquid_dispenser"
+    },
+    {
+      "id": "soxhlet.meta.calculate_content",
+      "version": "1.0.0",
+      "name": "根据称量数据计算粗脂肪含量",
+      "category": "instrument",
+      "description": "单次计算：(提取后瓶质量-空瓶质量)/干样质量×100；拒绝非正干样质量、非有限数值和负质量差。不执行称量。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "用户提供的索氏提取器功能表及模拟场景说明",
+        "sections": [
+          "功能级操作"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "empty_flask_mass_g",
+          "final_flask_mass_g",
+          "dry_sample_mass_g"
+        ],
+        "properties": {
+          "empty_flask_mass_g": {
+            "type": "number",
+            "minimum": 0
+          },
+          "final_flask_mass_g": {
+            "type": "number",
+            "minimum": 0
+          },
+          "dry_sample_mass_g": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "content_percent"
+        ],
+        "properties": {
+          "content_percent": {
+            "type": "number"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "soxhlet.action.calculate_content",
+            "name": "根据称量数据计算粗脂肪含量",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "empty_flask_mass_g": "inputs.empty_flask_mass_g",
+              "final_flask_mass_g": "inputs.final_flask_mass_g",
+              "dry_sample_mass_g": "inputs.dry_sample_mass_g"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "三项称量数据来源、质量单位、干样基准及公式适用性需核对；模拟数据不得作为真实检测结果。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "soxhlet_simulation",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "soxhlet"
+    },
+    {
+      "id": "magnetic_stirrer.meta.set_speed",
+      "version": "1.0.0",
+      "name": "设置磁力搅拌转速",
+      "category": "instrument",
+      "description": "只完成“设置磁力搅拌转速”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "设置磁力搅拌转速"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "speed_rpm"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "speed_rpm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "speed_set"
+        ],
+        "properties": {
+          "speed_set": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "magnetic_stirrer.action.set_speed",
+            "name": "设置磁力搅拌转速",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "speed_rpm": "inputs.speed_rpm"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "magnetic_stirrer"
+    },
+    {
+      "id": "magnetic_stirrer.meta.start",
+      "version": "1.0.0",
+      "name": "启动磁力搅拌",
+      "category": "instrument",
+      "description": "只完成“启动磁力搅拌”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "启动磁力搅拌"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "running"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "magnetic_stirrer.action.start",
+            "name": "启动磁力搅拌",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "magnetic_stirrer"
+    },
+    {
+      "id": "magnetic_stirrer.meta.stop",
+      "version": "1.0.0",
+      "name": "停止磁力搅拌",
+      "category": "instrument",
+      "description": "只完成“停止磁力搅拌”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "停止磁力搅拌"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "stopped"
+        ],
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "magnetic_stirrer.action.stop",
+            "name": "停止磁力搅拌",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "magnetic_stirrer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.set_wavelength",
+      "version": "1.0.0",
+      "name": "设置紫外检测波长",
+      "category": "instrument",
+      "description": "只完成“设置紫外检测波长”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "设置紫外检测波长"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "wavelength_nm"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "wavelength_nm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "wavelength_set"
+        ],
+        "properties": {
+          "wavelength_set": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.set_wavelength",
+            "name": "设置紫外检测波长",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "wavelength_nm": "inputs.wavelength_nm"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.set_blank",
+      "version": "1.0.0",
+      "name": "使用指定空白液设置参比",
+      "category": "instrument",
+      "description": "只完成“使用指定空白液设置参比”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "使用指定空白液设置参比"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "blank_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "blank_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "blank_set"
+        ],
+        "properties": {
+          "blank_set": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.set_blank",
+            "name": "使用指定空白液设置参比",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "blank_id": "inputs.blank_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.read_absorbance",
+      "version": "1.0.0",
+      "name": "读取指定样品吸光度",
+      "category": "instrument",
+      "description": "只完成“读取指定样品吸光度”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "读取指定样品吸光度"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "absorbance",
+          "valid"
+        ],
+        "properties": {
+          "absorbance": {
+            "type": "number"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.read_absorbance",
+            "name": "读取指定样品吸光度",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.fit_standard_curve",
+      "version": "1.0.0",
+      "name": "根据标准点数据拟合回归方程",
+      "category": "instrument",
+      "description": "只完成“根据标准点数据拟合回归方程”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "根据标准点数据拟合回归方程"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "points",
+          "concentration_unit"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "points": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "concentration",
+                "absorbance"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "concentration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "absorbance": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "concentration_unit": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "slope",
+          "intercept",
+          "r_squared"
+        ],
+        "properties": {
+          "slope": {
+            "type": "number"
+          },
+          "intercept": {
+            "type": "number"
+          },
+          "r_squared": {
+            "type": "number"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.fit_standard_curve",
+            "name": "根据标准点数据拟合回归方程",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "points": "inputs.points",
+              "concentration_unit": "inputs.concentration_unit"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.calculate_concentration",
+      "version": "1.0.0",
+      "name": "根据吸光度和回归方程计算浓度",
+      "category": "instrument",
+      "description": "只完成“根据吸光度和回归方程计算浓度”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "根据吸光度和回归方程计算浓度"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "absorbance",
+          "slope",
+          "intercept"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "absorbance": {
+            "type": "number"
+          },
+          "slope": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "intercept": {
+            "type": "number"
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "concentration"
+        ],
+        "properties": {
+          "concentration": {
+            "type": "number"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.calculate_concentration",
+            "name": "根据吸光度和回归方程计算浓度",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "absorbance": "inputs.absorbance",
+              "slope": "inputs.slope",
+              "intercept": "inputs.intercept"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "uv_spectrophotometer.meta.convert_sample_content",
+      "version": "1.0.0",
+      "name": "按登记的换算方法计算样品含量",
+      "category": "instrument",
+      "description": "只按登记的换算方法换算样品含量及单位；不得默认套用原文另列公式或自动宣称两条计算路线等价。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "按登记的换算方法计算样品含量"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "concentration",
+          "concentration_unit",
+          "sample_mass_g",
+          "primary_volume_ml",
+          "aliquot_ml",
+          "secondary_volume_ml",
+          "method_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "concentration": {
+            "type": "number"
+          },
+          "concentration_unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sample_mass_g": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "primary_volume_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "aliquot_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "secondary_volume_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "method_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "content",
+          "unit"
+        ],
+        "properties": {
+          "content": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "uv_spectrophotometer.action.convert_sample_content",
+            "name": "按登记的换算方法计算样品含量",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "concentration": "inputs.concentration",
+              "concentration_unit": "inputs.concentration_unit",
+              "sample_mass_g": "inputs.sample_mass_g",
+              "primary_volume_ml": "inputs.primary_volume_ml",
+              "aliquot_ml": "inputs.aliquot_ml",
+              "secondary_volume_ml": "inputs.secondary_volume_ml",
+              "method_profile_id": "inputs.method_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "uv_spectrophotometer"
+    },
+    {
+      "id": "volumetric_station.meta.fill_to_mark",
+      "version": "1.0.0",
+      "name": "用指定溶剂定容至目标刻度",
+      "category": "instrument",
+      "description": "只完成“用指定溶剂定容至目标刻度”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "用指定溶剂定容至目标刻度"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "object_id",
+          "solvent_id",
+          "target_volume_ml",
+          "method_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "solvent_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_volume_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "method_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "volume_verified"
+        ],
+        "properties": {
+          "volume_verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "volumetric_station.action.fill_to_mark",
+            "name": "用指定溶剂定容至目标刻度",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "object_id": "inputs.object_id",
+              "solvent_id": "inputs.solvent_id",
+              "target_volume_ml": "inputs.target_volume_ml",
+              "method_profile_id": "inputs.method_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "volumetric_station"
+    },
+    {
+      "id": "filtration_station.meta.collect_volume",
+      "version": "1.0.0",
+      "name": "收集指定体积滤液",
+      "category": "instrument",
+      "description": "只完成“收集指定体积滤液”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "收集指定体积滤液"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "source_object_id",
+          "target_object_id",
+          "volume_ml"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "volume_ml": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "volume_verified"
+        ],
+        "properties": {
+          "volume_verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "filtration_station.action.collect_volume",
+            "name": "收集指定体积滤液",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "source_object_id": "inputs.source_object_id",
+              "target_object_id": "inputs.target_object_id",
+              "volume_ml": "inputs.volume_ml"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "filtration_station"
+    },
+    {
+      "id": "balance.meta.calculate_net_mass",
+      "version": "1.0.0",
+      "name": "用加样前后质量计算样品净质量",
+      "category": "instrument",
+      "description": "只完成“用加样前后质量计算样品净质量”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "用加样前后质量计算样品净质量"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "empty_mass_g",
+          "loaded_mass_g"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "empty_mass_g": {
+            "type": "number"
+          },
+          "loaded_mass_g": {
+            "type": "number"
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "net_mass_g"
+        ],
+        "properties": {
+          "net_mass_g": {
+            "type": "number"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "balance.action.calculate_net_mass",
+            "name": "用加样前后质量计算样品净质量",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "empty_mass_g": "inputs.empty_mass_g",
+              "loaded_mass_g": "inputs.loaded_mass_g"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "balance"
+    },
+    {
+      "id": "gravimetric_doser.meta.dispense",
+      "version": "1.0.0",
+      "name": "按目标质量加入一次样品",
+      "category": "instrument",
+      "description": "只完成“按目标质量加入一次样品”这一项操作；搬运、等待、状态检查与异常处理独立编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+        "sections": [
+          "按目标质量加入一次样品"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "source_object_id",
+          "target_object_id",
+          "target_mass_g"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_object_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_mass_g": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "required": [
+          "dose_complete"
+        ],
+        "properties": {
+          "dose_complete": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "gravimetric_doser.action.dispense",
+            "name": "按目标质量加入一次样品",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "source_object_id": "inputs.source_object_id",
+              "target_object_id": "inputs.target_object_id",
+              "target_mass_g": "inputs.target_mass_g"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [],
+      "physical_requirements": [
+        "设备、容器、方法配置、有效数据与反馈接口需绑定和核对；库中登记不等于设备已可执行。",
+        "甲醇处理的设备适用性、通风、密封与加热安全须经现场确认；不自动批准实机。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为已审核流程中的单步接口"
+        ],
+        "forbidden": [
+          "接口登记视为实机可执行",
+          "推测未确认的设备参数或安全条件"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "scenario": "huajiao_madu_detection",
+        "hardware_binding": "pending"
+      },
+      "instrument_id": "gravimetric_doser"
     }
   ]
 }

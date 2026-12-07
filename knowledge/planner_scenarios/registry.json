@@ -38,7 +38,7 @@
     },
     {
       "id": "leather_fat_extraction",
-      "name": "皮革油脂抽提",
+      "name": "实验室皮革油脂抽提",
       "engine": "conditional",
       "file": "knowledge/planner_scenarios/leather_extraction.json",
       "scope_catalog": "knowledge/planner_scenarios/leather_scope.json",
@@ -52,7 +52,10 @@
       "ui": {
         "handoff_required": false,
         "parameter_mode": "process"
-      }
+      },
+      "routing_exclusions": [
+        "(?:模拟(?:的)?(?:油脂(?:提取|抽提)|索[氏式](?:提取|抽提)器?)|(?:油脂(?:提取|抽提)|索[氏式](?:提取|抽提)器?)(?:的)?模拟|索[氏式]模拟|模拟索[氏式])"
+      ]
     },
     {
       "id": "sample_hold_config",
@@ -157,6 +160,35 @@
         "独立定量加料"
       ],
       "routing_exclusions": [],
+      "ui": {
+        "handoff_required": false,
+        "parameter_mode": "process"
+      }
+    },
+    {
+      "id": "soxhlet_simulation",
+      "name": "模拟油脂抽提（索氏提取器）",
+      "engine": "conditional",
+      "enabled": true,
+      "file": "knowledge/planner_scenarios/soxhlet_simulation.json",
+      "routing_patterns": [
+        "(?:模拟(?:的)?(?:油脂(?:提取|抽提)|索[氏式](?:提取|抽提)器?)|(?:油脂(?:提取|抽提)|索[氏式](?:提取|抽提)器?)(?:的)?模拟|索[氏式]模拟|模拟索[氏式])"
+      ],
+      "ui": {
+        "handoff_required": false,
+        "parameter_mode": "process"
+      }
+    },
+    {
+      "id": "huajiao_madu_detection",
+      "name": "花椒麻度检测（紫外分光光度法）",
+      "engine": "conditional",
+      "enabled": true,
+      "file": "knowledge/planner_scenarios/huajiao_madu_detection.json",
+      "routing_patterns": [
+        "花椒.*(?:麻度|麻味素|酰胺).*?(?:检测|测定|分析)?",
+        "花椒麻味素含量"
+      ],
       "ui": {
         "handoff_required": false,
         "parameter_mode": "process"

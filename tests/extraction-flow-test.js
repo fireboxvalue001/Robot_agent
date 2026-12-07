@@ -27,8 +27,11 @@ assert(result.includes("皮革样品干燥与恒重") && result.includes("相邻
 workflow.parameters.weighing_threshold_mg = {value:3};
 assert(context.renderExtractionWorkflow(workflow).includes("相邻两次质量差≤3 mg"), "Diagram must use the actual threshold, not a fixed 5mg label");
 assert(!result.includes("蒸馏冷凝回收") && !result.includes("水分比例"));
-assert(result.includes("各工位≥待确认次；加液虹吸不计数"));
-assert(result.includes("达到上限 → 停止复核"));
+assert(result.includes("每份试样完成至少待确认次完整回流；加液虹吸不计数"));
+assert(result.includes("停止并复核"));
+for (const forbidden of ['能力调用','项检查','定义已匹配','流程控制节点','待补信息见阶段详情','使用能力：','循环上限：待补充']) {
+  assert(!svg.includes(forbidden), forbidden);
+}
 assert(result.includes("否：再次干燥"));
 assert(!svg.includes('class="extraction-loop-direction"'), "Loop arrows belong at the end only");
 assert.strictEqual((svg.match(/class="extraction-loop-arrow"/g) || []).length, 4);

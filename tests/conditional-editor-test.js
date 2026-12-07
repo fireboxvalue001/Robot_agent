@@ -9,7 +9,7 @@ const scene = JSON.parse(fs.readFileSync(path.join(root, "knowledge/planner_scen
 const byId = new Map(library.meta_operations.map(op => [op.id, op]));
 const elements = new Map();
 const get = id => {
-  if (!elements.has(id)) elements.set(id, { value: "", innerHTML: "", textContent: "", classList: { toggle() {} } });
+  if (!elements.has(id)) elements.set(id, { value: "", innerHTML: "", textContent: "", addEventListener() {}, classList: { toggle() {} } });
   return elements.get(id);
 };
 const context = vm.createContext({ document: { getElementById: get, querySelectorAll: () => [] },
@@ -18,10 +18,10 @@ vm.runInContext(fs.readFileSync(path.join(root, "operation-display.js"), "utf8")
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/initialize\(\);\s*$/, ""), context);
 vm.runInContext("loadMetaOperationLibrary(library); renderAll = () => {}; showToast = () => {};", context);
 context.renderLibrary();
-assert.match(get("operation-library").innerHTML, /检测仪器元操作<\/span><span>43 项<\/span>/);
+assert.match(get("operation-library").innerHTML, /检测仪器元操作<\/span><span>58 项<\/span>/);
 get("library-search").value = "索氏抽提器";
 context.renderLibrary();
-assert.match(get("operation-library").innerHTML, /索氏抽提器<\/span><span>6 项关联/);
+assert.match(get("operation-library").innerHTML, /索氏抽提器<\/span><span>1 项 \+ 6 项关联/);
 assert.match(get("operation-library").innerHTML, /data-id="robot.meta.monitor_reflux"/);
 get("library-search").value = "分析天平";
 context.renderLibrary();
@@ -84,8 +84,8 @@ assert.equal(vm.runInContext("latestConditionalWorkflow !== null", context), tru
 assert.equal(context.validateWorkflow().semanticReady, false);
 assert.equal(context.validateWorkflow().physicalReady, false);
 context.renderFlow(context.validateWorkflow());
-assert(get("semantic-flow").innerHTML.includes("不需要因此补填设备参数"));
-assert.equal(get("semantic-state").textContent, "待重新校验");
+assert(!get("semantic-flow").innerHTML.includes("请重新编排和校验"));
+assert.equal(get("semantic-state").textContent, "实时校验中");
 assert.equal(context.getExecutionArchiveSnapshot().plan.editor_projection.steps.length, 4);
 assert.equal(context.getExecutionArchiveSnapshot().plan.editor_projection.execution_allowed, false);
 context.receivePlannerResult({ status: "success", workflow_definition: definition, reasoning_trace: { validation: {}, decision: { logical_executable: true } } });
@@ -155,7 +155,9 @@ context.receivePlannerResult({status:"success",workflow_definition:draftDefiniti
   reasoning_trace:{validation:{},decision:{status:"PHYSICAL_PENDING",logical_executable:true}}});
 context.renderFlow(context.validateWorkflow());
 assert.equal(get("semantic-state").textContent,"匹配通过");
-assert(get("physical-flow").innerHTML.includes("停止接口可用"));
+assert(!get("physical-flow").innerHTML.includes("设备与现场条件待确认"));
+assert(!get("physical-flow").innerHTML.includes("停止接口可用"));
+assert.equal((get("physical-flow").innerHTML.match(/data-step-id=/g)||[]).length,3);
 assert(!get("semantic-flow").innerHTML.includes("停止接口可用"));
 assert.equal(get("physical-state").textContent,"待确认");
 assert.equal(context.validateWorkflow().physicalReady,false);

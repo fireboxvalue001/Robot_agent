@@ -1,6 +1,17 @@
 """Typed parameters with evidence checks shared by configured workflows."""
 import math
 import re
+from decimal import Decimal
+
+
+def duration_matches(text, spec, token=None):
+    """Normalize only explicitly configured units; preserve the source evidence."""
+    units = spec["source_units"]
+    names = "|".join(re.escape(u) for u in sorted(units, key=len, reverse=True))
+    amount = re.escape(token) if token is not None else r"-?\d+(?:\.\d+)?"
+    pattern = rf"(?<![\d.])({amount})\s*({names})(?![A-Za-z])"
+    return [(float(Decimal(m[1]) * Decimal(str(units[m[2].lower()]))), m)
+            for m in re.finditer(pattern, text, re.I)]
 
 
 def parameter_value(value, spec):
@@ -32,10 +43,18 @@ def parse_explicit(text, specs):
         kind = spec.get("type", "number")
         suffix = re.escape(spec.get("unit", ""))
         if kind == "number":
-            matches = list(re.finditer(prefix + r"(-?\d+(?:\.\d+)?)\s*" + suffix + r"(?![A-Za-z])", text, re.I))
-            parsed = [(float(m[1]), m[0]) for m in matches]
+            if spec.get("source_units") and spec.get("natural_duration"):
+                anchors = "|".join(re.escape(a) for a in [spec["label"], *spec.get("anchors", [])])
+                contexts = list(re.finditer(rf"(?:{anchors})(?:时长|时间)?\s*[:：=]?\s*(-?\d+(?:\.\d+)?\s*[A-Za-z\u4e00-\u9fff]+)", text, re.I))
+                pairs = [(v, m) for m in contexts for v, _ in duration_matches(m[1], spec)]
+                matches = [m for _, m in pairs]
+                parsed = [(v, m[0]) for v, m in pairs]
+            else:
+                matches = list(re.finditer(prefix + r"(-?\d+(?:\.\d+)?)\s*" + suffix + r"(?![A-Za-z])", text, re.I))
+                parsed = [(float(m[1]), m[0]) for m in matches]
         else:
-            matches = list(re.finditer(prefix + r"([^\r\n；;。]+)", text))
+            content_pattern = r"([^\r\n；;]+)" if spec.get("allow_sentence_punctuation") else r"([^\r\n；;。]+)"
+            matches = list(re.finditer(prefix + content_pattern, text))
             parsed = [(m[1].strip(), m[0]) for m in matches]
             if kind == "boolean":
                 choices = {"是": True, "否": False, "true": True, "false": False}
@@ -58,7 +77,11 @@ def verify_model_binding(key, binding, spec, text, explicit):
     parameter_value(value, spec)
     kind = spec.get("type", "number")
     if kind == "number":
-        if not re.fullmatch(r"-?\d+(?:\.\d+)?", token) or float(token) != value or not re.search(
+        if spec.get("source_units"):
+            amounts = duration_matches(quote, spec, token)
+            if not re.fullmatch(r"-?\d+(?:\.\d+)?", token) or not amounts or any(v != value for v, _ in amounts):
+                raise ValueError("模型参数数值或单位与原文不一致")
+        elif not re.fullmatch(r"-?\d+(?:\.\d+)?", token) or float(token) != value or not re.search(
             rf"(?<![\d.]){re.escape(token)}\s*{re.escape(spec.get('unit', ''))}(?![A-Za-z])", quote, re.I
         ):
             raise ValueError("模型参数数值或单位与原文不一致")

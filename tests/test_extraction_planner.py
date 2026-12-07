@@ -45,6 +45,8 @@ class ExtractionPlannerTests(unittest.TestCase):
         # Synthetic values used only for structural tests, not laboratory recommendations.
         parts = ["皮革油脂索氏抽提"]
         for key, spec in self.scenario["parameters"].items():
+            if spec.get("source_policy") == "external_module":
+                continue
             value = spec.get("default", spec["minimum"])
             parts.append(f"{spec['label']}：{value}{spec['unit']}")
         parts.append("溶剂去除方法：test_method")
@@ -76,15 +78,18 @@ class ExtractionPlannerTests(unittest.TestCase):
         self.assertEqual(result["status"], "logical_pass")
         self.assertFalse(result["execution_allowed"])
         self.assertEqual(result["physical_status"], "not_evaluated")
-        self.assertTrue(all(n["status"] == "covered" for n in result["workflow_definition"]["nodes"]))
+        self.assertTrue(result["workflow_definition"]["readiness"]["draft_ready"])
+        self.assertFalse(result["workflow_definition"]["readiness"]["execution_ready"])
+        self.assertTrue(any(n["status"] == "needs_input" and not n["planning_blocked"] for n in result["workflow_definition"]["nodes"]))
         self.assertEqual(result["workflow_definition"]["clarifications"], [])
 
     def test_clarification_checklist_lists_every_missing_field_with_units_and_steps(self):
         result = plan_extraction(self.request(), self.model, self.root)
         items = result["workflow_definition"]["clarifications"]
         fields = {item["field"]: item for item in items if item["kind"] == "parameter"}
-        expected = {key for key, spec in self.scenario["parameters"].items() if "default" not in spec}
+        expected = {key for key, spec in self.scenario["parameters"].items() if "default" not in spec and spec.get("stage", "planning") == "planning"}
         self.assertEqual(set(fields), expected)
+        self.assertEqual(expected, {"sample_target_g"})
         for field, item in fields.items():
             self.assertTrue(item["related_steps"])
             self.assertEqual(item["unit"], self.scenario["parameters"][field]["unit"])
@@ -99,7 +104,9 @@ class ExtractionPlannerTests(unittest.TestCase):
         result = plan_extraction(self.request("皮革油脂提取；抽提最长允许时长：7h"), self.model, self.root)
         fields = {item["field"] for item in result["workflow_definition"]["clarifications"]}
         self.assertNotIn("extraction_timeout_hours", fields)
-        self.assertIn("solvent_ml", fields)
+        self.assertEqual(fields, {"sample_target_g"})
+        self.assertNotIn("extraction_timeout_hours", result["workflow_definition"]["parameters"])
+        self.assertIn("extraction_timeout_hours", {c['field'] for c in result['workflow_definition']['pending_requirements']})
         self.assertNotIn("solvent_removal_method", fields)
 
     def test_text_cannot_approve_solvent_removal_method(self):
@@ -108,34 +115,34 @@ class ExtractionPlannerTests(unittest.TestCase):
         self.assertTrue(any(i["code"] == "METHOD_NOT_REGISTERED" for i in result["issues"]))
 
     def test_conflicting_and_out_of_range_parameters_block(self):
-        text = self.complete_text() + "；抽提最长允许时长：8h；恒重最大循环次数：100次"
+        text = self.complete_text() + "；抽提取样目标质量：8g；最低回流循环次数：29次"
         result = plan_extraction(self.request(text), self.model, self.root)
         self.assertEqual(result["status"], "conflict")
         self.assertTrue(any(i["code"] == "PARAMETER_CONFLICT" for i in result["issues"]))
 
     def test_model_cannot_fabricate_parameters(self):
-        model = FakeModel({"parameters": {"solvent_ml": {"value": 100, "quote": "二氯甲烷100mL", "token": "100"}}, "unresolved_requests": []})
+        model = FakeModel({"parameters": {"sample_target_g": {"value": 5, "quote": "抽提取样5g", "token": "5"}}, "unresolved_requests": []})
         result = plan_extraction(self.request(mode="deepseek"), model, self.root)
         self.assertEqual(result["status"], "model_error")
         self.assertEqual(model.calls, 1)
-        self.assertNotIn("solvent_ml", result["workflow_definition"]["parameters"])
+        self.assertNotIn("sample_target_g", result["workflow_definition"]["parameters"])
 
     def test_model_checks_units_stage_and_numeric_evidence(self):
         for binding in [
-            {"value": 100, "quote": "二氯甲烷100g", "token": "100"},
-            {"value": 200, "quote": "二氯甲烷100mL", "token": "100"},
-            {"value": 100, "quote": "其他液体100mL", "token": "100"},
+            {"value": 5, "quote": "抽提取样5mL", "token": "5"},
+            {"value": 6, "quote": "抽提取样5g", "token": "5"},
+            {"value": 5, "quote": "其他物料5g", "token": "5"},
         ]:
             with self.subTest(binding=binding):
-                model = FakeModel({"parameters": {"solvent_ml": binding}, "unresolved_requests": []})
+                model = FakeModel({"parameters": {"sample_target_g": binding}, "unresolved_requests": []})
                 result = plan_extraction(self.request(binding["quote"], mode="deepseek"), model, self.root)
                 self.assertEqual(result["status"], "model_error")
 
     def test_verified_ai_extraction_and_unresolved_request(self):
-        model = FakeModel({"parameters": {"solvent_ml": {"value": 100, "quote": "二氯甲烷使用100mL", "token": "100"}}, "unresolved_requests": ["附加任务未登记"]})
-        result = plan_extraction(self.request("二氯甲烷使用100mL", mode="deepseek"), model, self.root)
+        model = FakeModel({"parameters": {"sample_target_g": {"value": 5, "quote": "抽提取样5g", "token": "5"}}, "unresolved_requests": ["附加任务未登记"]})
+        result = plan_extraction(self.request("抽提取样5g", mode="deepseek"), model, self.root)
         self.assertEqual(result["status"], "unsupported")
-        self.assertEqual(result["workflow_definition"]["parameters"]["solvent_ml"]["value"], 100)
+        self.assertEqual(result["workflow_definition"]["parameters"]["sample_target_g"]["value"], 5)
 
     def test_repeated_operations_have_unique_steps_and_four_bounded_loops(self):
         result = plan_extraction(self.request(), self.model, self.root)

@@ -9,6 +9,7 @@ from .scenarios import catalog, get_entry, load_config, resolve
 from .types import StrictModel
 from typing import Literal
 from pydantic import Field
+from .editor import EditorValidationRequest, validate_editor
 
 
 class ExtractionCalculation(StrictModel):
@@ -22,6 +23,11 @@ class ScenarioSelection(StrictModel):
 
 
 router = APIRouter(prefix="/api/planner", tags=["logical-planner"])
+
+
+@router.post("/editor/validate")
+def validate_editor_projection(request: EditorValidationRequest) -> dict:
+    return validate_editor(request, planner_service.knowledge.project_dir)
 
 
 def planner_runtime_status() -> dict:

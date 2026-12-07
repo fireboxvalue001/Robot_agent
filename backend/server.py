@@ -17,6 +17,7 @@ from .document_intent.service import runtime_status as document_intent_runtime_s
 from .mqtt_service import mqtt_service
 from .execution_history import router as execution_history_router
 from .manual_import import router as manual_import_router
+from .offline_evaluation import router as offline_evaluation_router
 from .planning_service import plan_natural_language
 from .local_semantic_adapter import resolve_local_semantic
 from .planner.router import planner_runtime_status, router as planner_router
@@ -39,7 +40,7 @@ META_OPERATION_LIBRARY = FRONTEND_DIR / "data" / "meta-operations.json"
 SPATIAL_LOCATION_LIBRARY = FRONTEND_DIR / "data" / "spatial-locations.json"
 PUBLIC_ASSETS = {
     "manual-import.js",
-    "operation-display.js", "execution-history.js", "extraction-flow.js", "extraction-flow.css",
+    "operation-display.js", "execution-history.js", "offline-eval-view.js", "offline-eval.css", "extraction-flow.js", "extraction-flow.css",
     "app.js", "document-intent.js", "index.html", "meta-operation.css", "mqtt-input.js",
     "planner-controls.css", "styles.css", "voice-input.js",
 }
@@ -63,6 +64,7 @@ app.include_router(planner_router)
 app.include_router(document_intent_router)
 app.include_router(execution_history_router)
 app.include_router(manual_import_router)
+app.include_router(offline_evaluation_router)
 
 
 class AsrTimingRequest(BaseModel):
@@ -334,18 +336,18 @@ def get_mqtt_history(
 
 @app.get("/", include_in_schema=False)
 def get_frontend_index() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "index.html")
+    return FileResponse(FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/data/{filename}", include_in_schema=False)
 def get_public_data(filename: str) -> FileResponse:
     if filename not in PUBLIC_DATA_FILES:
         raise HTTPException(status_code=404, detail="Public data file was not found.")
-    return FileResponse(FRONTEND_DIR / "data" / filename)
+    return FileResponse(FRONTEND_DIR / "data" / filename, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/{filename}", include_in_schema=False)
 def get_frontend_asset(filename: str) -> FileResponse:
     if filename not in PUBLIC_ASSETS:
         raise HTTPException(status_code=404, detail="Frontend asset was not found.")
-    return FileResponse(FRONTEND_DIR / filename)
+    return FileResponse(FRONTEND_DIR / filename, headers={"Cache-Control": "no-cache, must-revalidate"})

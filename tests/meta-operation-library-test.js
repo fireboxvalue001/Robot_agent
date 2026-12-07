@@ -16,11 +16,11 @@ const statuses = new Set(["draft", "pending_verification", "verified", "interfac
 const ids = new Set();
 const preconditionIds = new Set(library.preconditions.map((item) => item.id));
 
-assert(library.schema_version === "1.10.0", "unexpected schema version");
+assert(library.schema_version === "1.12.0", "unexpected schema version");
 assert(library.categories.length === 3, "the library must declare exactly three categories");
-assert(library.instruments.length === 17, "the library must declare its instrument groups");
-assert(library.meta_operations.length === 109, "the catalog should contain 109 entries including legacy composites");
-assert(library.meta_operations.filter((item) => item.category === "instrument").length === 36, "instrument catalog should contain 36 operations");
+assert(library.instruments.length === 23, "the library must declare its instrument groups");
+assert(library.meta_operations.length === 124, "the catalog should contain 124 entries including legacy composites");
+assert(library.meta_operations.filter((item) => item.category === "instrument").length === 51, "instrument catalog should contain 51 operations");
 assert(library.meta_operations.filter((item) => item.category === "robot").length === 68, "robot catalog should contain 68 entries including legacy composites");
 assert(library.meta_operations.filter((item) => item.category === "lab").length === 5, "lab catalog should contain 5 operations");
 

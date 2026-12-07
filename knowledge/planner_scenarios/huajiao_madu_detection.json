@@ -1,0 +1,2692 @@
+{
+  "scenario_id": "huajiao_madu_detection",
+  "name": "花椒麻度检测（紫外分光光度法）",
+  "knowledge_id": "autolab.planner.huajiao_madu_detection",
+  "version": "0.4.1",
+  "review_status": "draft",
+  "source": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
+  "entry": "start",
+  "parameters": {
+    "preheat_c": {
+      "type": "number",
+      "label": "取样前水浴温度",
+      "unit": "℃",
+      "minimum": 1e-06,
+      "anchors": [
+        "取样前水浴温度"
+      ],
+      "default": 70,
+      "document_quote": "取样前需70℃水浴加热至清澈透明状态",
+      "default_source": "provided_document",
+      "enum": [
+        70
+      ]
+    },
+    "extract_c": {
+      "type": "number",
+      "label": "甲醇提取水浴温度",
+      "unit": "℃",
+      "minimum": 1e-06,
+      "anchors": [
+        "甲醇提取水浴温度"
+      ],
+      "default": 40,
+      "document_quote": "搅拌时保持40℃水浴加热",
+      "default_source": "provided_document",
+      "enum": [
+        40
+      ]
+    },
+    "extract_s": {
+      "type": "number",
+      "label": "甲醇提取搅拌时长",
+      "unit": "秒",
+      "minimum": 1e-06,
+      "anchors": [
+        "甲醇提取搅拌时长"
+      ],
+      "default": 1200,
+      "document_quote": "用磁力搅拌器搅拌20分钟",
+      "default_source": "provided_document",
+      "enum": [
+        1200
+      ],
+      "source_units": {
+        "秒": 1,
+        "分钟": 60,
+        "s": 1,
+        "min": 60
+      },
+      "natural_duration": true
+    },
+    "sample_target_g": {
+      "type": "number",
+      "label": "本次目标取样质量",
+      "unit": "g",
+      "minimum": 1e-06,
+      "anchors": [
+        "本次目标取样质量"
+      ],
+      "draft_default": 0.1,
+      "draft_default_note": "原文为约数或示例量，需按样品与方法核对；不代表实测值。"
+    },
+    "methanol_ml": {
+      "type": "number",
+      "label": "首次甲醇加入量",
+      "unit": "mL",
+      "minimum": 1e-06,
+      "anchors": [
+        "首次甲醇加入量"
+      ],
+      "draft_default": 50,
+      "draft_default_note": "原文为约数或示例量，需按样品与方法核对；不代表实测值。"
+    },
+    "primary_ml": {
+      "type": "number",
+      "label": "首次定容体积",
+      "unit": "mL",
+      "minimum": 1e-06,
+      "anchors": [
+        "首次定容体积"
+      ],
+      "default": 100,
+      "document_quote": "用甲醇（分析纯）定容至100ml",
+      "default_source": "provided_document",
+      "enum": [
+        100
+      ]
+    },
+    "discard_ml": {
+      "type": "number",
+      "label": "初滤液弃去体积",
+      "unit": "mL",
+      "minimum": 1e-06,
+      "anchors": [
+        "初滤液弃去体积"
+      ],
+      "default": 25,
+      "document_quote": "弃去初滤液25ml",
+      "default_source": "provided_document",
+      "enum": [
+        25
+      ]
+    },
+    "aliquot_ml": {
+      "type": "number",
+      "label": "滤液移取体积",
+      "unit": "mL",
+      "minimum": 1e-06,
+      "anchors": [
+        "滤液移取体积"
+      ],
+      "default": 1,
+      "document_quote": "用移液管移取1ml滤液",
+      "default_source": "provided_document",
+      "enum": [
+        1
+      ]
+    },
+    "secondary_ml": {
+      "type": "number",
+      "label": "二次定容体积",
+      "unit": "mL",
+      "minimum": 1e-06,
+      "anchors": [
+        "二次定容体积"
+      ],
+      "default": 100,
+      "document_quote": "移取1ml滤液于100ml容量瓶中，用甲醇定容",
+      "default_source": "provided_document",
+      "enum": [
+        100
+      ]
+    },
+    "sample_nm": {
+      "type": "number",
+      "label": "样品检测波长",
+      "unit": "nm",
+      "minimum": 1e-06,
+      "anchors": [
+        "样品检测波长"
+      ],
+      "default": 254,
+      "document_quote": "将检测波长调整至254nm对样品进行检测",
+      "default_source": "provided_document",
+      "enum": [
+        254
+      ]
+    },
+    "abs_min": {
+      "type": "number",
+      "label": "吸光度下限",
+      "unit": "",
+      "minimum": 1e-06,
+      "anchors": [
+        "吸光度下限"
+      ],
+      "default": 0.3,
+      "document_quote": "保证测定吸光度在0.3~0.7范围内",
+      "default_source": "provided_document",
+      "enum": [
+        0.3
+      ]
+    },
+    "abs_max": {
+      "type": "number",
+      "label": "吸光度上限",
+      "unit": "",
+      "minimum": 1e-06,
+      "anchors": [
+        "吸光度上限"
+      ],
+      "default": 0.7,
+      "document_quote": "保证测定吸光度在0.3~0.7范围内",
+      "default_source": "provided_document",
+      "enum": [
+        0.7
+      ]
+    },
+    "standard_nm": {
+      "type": "number",
+      "label": "标准液检测波长（需单独确认）",
+      "unit": "nm",
+      "minimum": 1e-06,
+      "anchors": [
+        "标准液检测波长（需单独确认）"
+      ],
+      "stage": "execution",
+      "provider": "uv_detection",
+      "source_policy": "external_module",
+      "instruction": "由紫外检测模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "speed_rpm": {
+      "type": "number",
+      "label": "磁力搅拌转速",
+      "unit": "rpm",
+      "minimum": 1e-06,
+      "anchors": [
+        "磁力搅拌转速"
+      ],
+      "stage": "execution",
+      "provider": "device_control",
+      "source_policy": "external_module",
+      "instruction": "由设备控制模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "warmup_s": {
+      "type": "number",
+      "label": "预热与透明状态最长等待",
+      "unit": "秒",
+      "minimum": 1e-06,
+      "anchors": [
+        "预热与透明状态最长等待"
+      ],
+      "stage": "execution",
+      "provider": "device_control",
+      "source_policy": "external_module",
+      "instruction": "由设备控制模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "cooldown_s": {
+      "type": "number",
+      "label": "冷却至室温最长等待",
+      "unit": "秒",
+      "minimum": 1e-06,
+      "anchors": [
+        "冷却至室温最长等待"
+      ],
+      "stage": "execution",
+      "provider": "device_control",
+      "source_policy": "external_module",
+      "instruction": "由设备控制模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "timeout_s": {
+      "type": "number",
+      "label": "单步反馈最长等待",
+      "unit": "秒",
+      "minimum": 1e-06,
+      "anchors": [
+        "单步反馈最长等待"
+      ],
+      "stage": "execution",
+      "provider": "device_control",
+      "source_policy": "external_module",
+      "instruction": "由设备控制模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "interval_s": {
+      "type": "number",
+      "label": "状态检查间隔",
+      "unit": "秒",
+      "minimum": 1e-06,
+      "anchors": [
+        "状态检查间隔"
+      ],
+      "stage": "execution",
+      "provider": "device_control",
+      "source_policy": "external_module",
+      "instruction": "由设备控制模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "retained_ml": {
+      "type": "number",
+      "label": "初滤液后需要收集的滤液体积",
+      "unit": "mL",
+      "minimum": 1,
+      "anchors": [
+        "初滤液后需要收集的滤液体积"
+      ],
+      "stage": "execution",
+      "provider": "sample_preparation",
+      "source_policy": "external_module",
+      "instruction": "由样品前处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。"
+    },
+    "series_profile": {
+      "type": "string",
+      "label": "标准液配制方法（浓度点及体积）",
+      "anchors": [
+        "标准液配制方法（浓度点及体积）"
+      ],
+      "instruction": "由样品前处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "execution",
+      "provider": "sample_preparation",
+      "source_policy": "external_module"
+    },
+    "dataset_id": {
+      "type": "string",
+      "label": "标准点实测数据",
+      "anchors": [
+        "标准点实测数据"
+      ],
+      "instruction": "由紫外检测模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "runtime",
+      "provider": "uv_detection",
+      "source_policy": "external_module"
+    },
+    "concentration_unit": {
+      "type": "string",
+      "label": "标准液浓度单位",
+      "anchors": [
+        "标准液浓度单位"
+      ],
+      "instruction": "由数据处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "execution",
+      "provider": "result_processing",
+      "source_policy": "external_module"
+    },
+    "blank_profile": {
+      "type": "string",
+      "label": "甲醇空白如何处理",
+      "anchors": [
+        "甲醇空白如何处理"
+      ],
+      "instruction": "由样品前处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "execution",
+      "provider": "sample_preparation",
+      "source_policy": "external_module"
+    },
+    "primary_profile": {
+      "type": "string",
+      "label": "首次定容器具与转移方法",
+      "anchors": [
+        "首次定容器具与转移方法"
+      ],
+      "instruction": "由样品前处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "execution",
+      "provider": "sample_preparation",
+      "source_policy": "external_module"
+    },
+    "content_profile": {
+      "type": "string",
+      "label": "含量换算方法与结果单位",
+      "anchors": [
+        "含量换算方法与结果单位"
+      ],
+      "instruction": "由数据处理模块提供并核验，不由操作者填写，不接受文本作为模块就绪证明。",
+      "stage": "execution",
+      "provider": "result_processing",
+      "source_policy": "external_module"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "label": "接收花椒麻度检测任务",
+      "kind": "start",
+      "phase_id": "P01",
+      "requires": [],
+      "next": "ventilation"
+    },
+    {
+      "id": "ventilation",
+      "label": "核对甲醇操作工位通风状态",
+      "kind": "action",
+      "phase_id": "P01",
+      "requires": [],
+      "operation_id": "lab.meta.verify_ventilation",
+      "input_bindings": {
+        "station_id": {
+          "resource_ref": "huajiao_bench.ventilation.station_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.ventilation.control_profile_id"
+        }
+      },
+      "outputs": [
+        "ventilation_ok"
+      ],
+      "display": {
+        "title": "核对甲醇操作工位通风状态"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "safety"
+    },
+    {
+      "id": "safety",
+      "label": "确认物料身份、甲醇适用设备与加热安全条件",
+      "kind": "guard",
+      "phase_id": "P01",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "huajiao_materials_and_methanol_safety_ready",
+      "data_refs": [
+        "ventilation.ventilation_ok"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "blank_ready"
+    },
+    {
+      "id": "blank_ready",
+      "label": "按确认方案准备处理甲醇空白，不默认等同未经处理甲醇",
+      "kind": "guard",
+      "phase_id": "P02",
+      "requires": [
+        "timeout_s",
+        "blank_profile"
+      ],
+      "check": "external_processed_blank_record",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "standards_ready"
+    },
+    {
+      "id": "standards_ready",
+      "label": "等待按已确认浓度点配制的系列标准液，不自动补写配方",
+      "kind": "guard",
+      "phase_id": "P02",
+      "requires": [
+        "timeout_s",
+        "series_profile"
+      ],
+      "check": "external_standard_preparation_record",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "standard_wavelength"
+    },
+    {
+      "id": "standard_wavelength",
+      "label": "设置经单独确认的标准液检测波长",
+      "kind": "action",
+      "phase_id": "P03",
+      "requires": [
+        "standard_nm"
+      ],
+      "operation_id": "uv_spectrophotometer.meta.set_wavelength",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.standard_wavelength.control_profile_id"
+        },
+        "wavelength_nm": {
+          "parameter_ref": "standard_nm"
+        }
+      },
+      "outputs": [
+        "wavelength_set"
+      ],
+      "display": {
+        "title": "设置经单独确认的标准液检测波长"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "standard_points"
+    },
+    {
+      "id": "standard_points",
+      "label": "等待有来源的标准点测量记录（非虚构测量）",
+      "kind": "guard",
+      "phase_id": "P03",
+      "requires": [
+        "timeout_s",
+        "dataset_id",
+        "series_profile",
+        "concentration_unit"
+      ],
+      "check": {
+        "type": "external_standard_dataset",
+        "dataset_parameter": "dataset_id",
+        "validate": [
+          "series_identity",
+          "wavelength",
+          "blank_identity",
+          "concentration_units",
+          "distinct_concentrations",
+          "finite_observations"
+        ]
+      },
+      "data_refs": [
+        "standard_wavelength.wavelength_set"
+      ],
+      "outputs": [
+        "points"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "fit"
+    },
+    {
+      "id": "fit",
+      "label": "以浓度为横坐标、吸光度为纵坐标拟合",
+      "kind": "action",
+      "phase_id": "P03",
+      "requires": [
+        "concentration_unit"
+      ],
+      "operation_id": "uv_spectrophotometer.meta.fit_standard_curve",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.fit.control_profile_id"
+        },
+        "points": {
+          "result_ref": "standard_points.points"
+        },
+        "concentration_unit": {
+          "parameter_ref": "concentration_unit"
+        }
+      },
+      "outputs": [
+        "slope",
+        "intercept",
+        "r_squared"
+      ],
+      "display": {
+        "title": "以浓度为横坐标、吸光度为纵坐标拟合"
+      },
+      "data_refs": [
+        "standard_points.points"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "curve_valid"
+    },
+    {
+      "id": "curve_valid",
+      "label": "核验曲线适用范围、正斜率、质量判据及与样品波长一致性",
+      "kind": "guard",
+      "phase_id": "P03",
+      "requires": [
+        "timeout_s",
+        "standard_nm",
+        "sample_nm"
+      ],
+      "check": "external_curve_quality_and_sample_method_compatibility",
+      "data_refs": [
+        "fit.slope",
+        "fit.intercept",
+        "fit.r_squared"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_bath_pick"
+    },
+    {
+      "id": "sample_bath_pick",
+      "label": "夹取原样容器",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "原样容器"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_bath_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取原样容器"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_bath_move"
+    },
+    {
+      "id": "sample_bath_move",
+      "label": "将原样容器移到取样前水浴工位",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "原样容器"
+        },
+        "target_location_id": {
+          "value": "取样前水浴工位"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_bath_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将原样容器移到取样前水浴工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_bath_place"
+    },
+    {
+      "id": "sample_bath_place",
+      "label": "将原样容器放稳在取样前水浴工位",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "原样容器"
+        },
+        "target_location_id": {
+          "value": "取样前水浴工位"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_bath_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将原样容器放稳在取样前水浴工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "preheat_set"
+    },
+    {
+      "id": "preheat_set",
+      "label": "设置取样前水浴温度",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [
+        "preheat_c"
+      ],
+      "operation_id": "water_bath.meta.set_temperature",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "temperature_c": {
+          "parameter_ref": "preheat_c"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.preheat_set.control_profile_id"
+        }
+      },
+      "outputs": [
+        "temperature_set"
+      ],
+      "display": {
+        "title": "设置取样前水浴温度"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "preheat_start"
+    },
+    {
+      "id": "preheat_start",
+      "label": "启动取样前水浴",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "water_bath.meta.start",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.preheat_start.control_profile_id"
+        }
+      },
+      "outputs": [
+        "running"
+      ],
+      "display": {
+        "title": "启动取样前水浴"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_clear"
+    },
+    {
+      "id": "sample_clear",
+      "label": "等待实际温度到位并观察样品清澈透明，超时复核",
+      "kind": "wait",
+      "phase_id": "P04",
+      "requires": [
+        "warmup_s",
+        "interval_s"
+      ],
+      "duration_ref": "warmup_s",
+      "interval_ref": "interval_s",
+      "check": "temperature_and_clarity_feedback",
+      "data_refs": [
+        "preheat_start.running"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "homogenize_speed"
+    },
+    {
+      "id": "homogenize_speed",
+      "label": "设置取样前搅拌转速",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [
+        "speed_rpm"
+      ],
+      "operation_id": "magnetic_stirrer.meta.set_speed",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.homogenize_speed.control_profile_id"
+        },
+        "speed_rpm": {
+          "parameter_ref": "speed_rpm"
+        }
+      },
+      "outputs": [
+        "speed_set"
+      ],
+      "display": {
+        "title": "设置取样前搅拌转速"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "homogenize_start"
+    },
+    {
+      "id": "homogenize_start",
+      "label": "搅拌原样，使样品均匀",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "magnetic_stirrer.meta.start",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.homogenize_start.control_profile_id"
+        },
+        "object_id": {
+          "value": "原样容器"
+        }
+      },
+      "outputs": [
+        "running"
+      ],
+      "display": {
+        "title": "搅拌原样，使样品均匀"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "homogeneous"
+    },
+    {
+      "id": "homogeneous",
+      "label": "等待均匀状态反馈，未满足则不取样",
+      "kind": "guard",
+      "phase_id": "P04",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "sample_homogeneous",
+      "data_refs": [
+        "homogenize_start.running"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "homogenize_stop"
+    },
+    {
+      "id": "homogenize_stop",
+      "label": "停止取样前搅拌",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "magnetic_stirrer.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.homogenize_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "停止取样前搅拌"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "preheat_stop"
+    },
+    {
+      "id": "preheat_stop",
+      "label": "停止取样前水浴",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "water_bath.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.preheat_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "停止取样前水浴"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "empty_flask_pick"
+    },
+    {
+      "id": "empty_flask_pick",
+      "label": "夹取100mL锥形瓶",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.empty_flask_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取100mL锥形瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "empty_flask_move"
+    },
+    {
+      "id": "empty_flask_move",
+      "label": "将100mL锥形瓶移到分析天平",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "分析天平"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.empty_flask_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶移到分析天平"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "empty_flask_place"
+    },
+    {
+      "id": "empty_flask_place",
+      "label": "将100mL锥形瓶放稳在分析天平",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "分析天平"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.empty_flask_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶放稳在分析天平"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "empty_mass"
+    },
+    {
+      "id": "empty_mass",
+      "label": "记录空锥形瓶质量",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.balance.device_id"
+        },
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.empty_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "display": {
+        "title": "记录空锥形瓶质量"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "empty_stable"
+    },
+    {
+      "id": "empty_stable",
+      "label": "确认空锥形瓶称量稳定",
+      "kind": "guard",
+      "phase_id": "P04",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "balance_stable",
+      "data_refs": [
+        "empty_mass.stable"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_dose"
+    },
+    {
+      "id": "sample_dose",
+      "label": "按质量加入本次样品，不将0.1g换成0.1mL",
+      "kind": "action",
+      "phase_id": "P04",
+      "requires": [
+        "sample_target_g"
+      ],
+      "operation_id": "gravimetric_doser.meta.dispense",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.gravimetric_doser.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_dose.control_profile_id"
+        },
+        "source_object_id": {
+          "value": "原样容器"
+        },
+        "target_object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_mass_g": {
+          "parameter_ref": "sample_target_g"
+        }
+      },
+      "outputs": [
+        "dose_complete"
+      ],
+      "display": {
+        "title": "按质量加入本次样品，不将0.1g换成0.1mL"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "dosed"
+    },
+    {
+      "id": "dosed",
+      "label": "确认加样结束且天平可稳定读数",
+      "kind": "guard",
+      "phase_id": "P04",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "mass_dose_finished",
+      "data_refs": [
+        "sample_dose.dose_complete"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "loaded_mass"
+    },
+    {
+      "id": "loaded_mass",
+      "label": "记录锥形瓶与样品总质量",
+      "kind": "action",
+      "phase_id": "P05",
+      "requires": [],
+      "operation_id": "robot.meta.read_balance_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.balance.device_id"
+        },
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.loaded_mass.control_profile_id"
+        }
+      },
+      "outputs": [
+        "mass_g",
+        "stable"
+      ],
+      "display": {
+        "title": "记录锥形瓶与样品总质量"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "loaded_stable"
+    },
+    {
+      "id": "loaded_stable",
+      "label": "确认加样后称量稳定",
+      "kind": "guard",
+      "phase_id": "P05",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "balance_stable",
+      "data_refs": [
+        "loaded_mass.stable"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_mass"
+    },
+    {
+      "id": "sample_mass",
+      "label": "从两次称量计算实际样品净质量m",
+      "kind": "action",
+      "phase_id": "P05",
+      "requires": [],
+      "operation_id": "balance.meta.calculate_net_mass",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.balance.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_mass.control_profile_id"
+        },
+        "empty_mass_g": {
+          "result_ref": "empty_mass.mass_g"
+        },
+        "loaded_mass_g": {
+          "result_ref": "loaded_mass.mass_g"
+        }
+      },
+      "outputs": [
+        "net_mass_g"
+      ],
+      "display": {
+        "title": "从两次称量计算实际样品净质量m"
+      },
+      "data_refs": [
+        "empty_mass.mass_g",
+        "loaded_mass.mass_g"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "mass_valid"
+    },
+    {
+      "id": "mass_valid",
+      "label": "确认实际样品净质量大于零",
+      "kind": "guard",
+      "phase_id": "P05",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "positive_sample_net_mass",
+      "data_refs": [
+        "sample_mass.net_mass_g"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_dose_pick"
+    },
+    {
+      "id": "flask_dose_pick",
+      "label": "夹取100mL锥形瓶",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_dose_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取100mL锥形瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_dose_move"
+    },
+    {
+      "id": "flask_dose_move",
+      "label": "将100mL锥形瓶移到甲醇加液工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "甲醇加液工位"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_dose_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶移到甲醇加液工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_dose_place"
+    },
+    {
+      "id": "flask_dose_place",
+      "label": "将100mL锥形瓶放稳在甲醇加液工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "甲醇加液工位"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_dose_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶放稳在甲醇加液工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "methanol"
+    },
+    {
+      "id": "methanol",
+      "label": "向样品加入本次确认体积的分析纯甲醇",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [
+        "methanol_ml"
+      ],
+      "operation_id": "liquid_dispenser.meta.dispense",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.liquid_dispenser.device_id"
+        },
+        "target_object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "volume_ml": {
+          "parameter_ref": "methanol_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.methanol.control_profile_id"
+        }
+      },
+      "outputs": [
+        "dispensed"
+      ],
+      "display": {
+        "title": "向样品加入本次确认体积的分析纯甲醇"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "methanol_ok"
+    },
+    {
+      "id": "methanol_ok",
+      "label": "确认加液完成，容器余量与密封方式适用",
+      "kind": "guard",
+      "phase_id": "P06",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "methanol_dosed_and_capacity_safe",
+      "data_refs": [
+        "methanol.dispensed"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "seal"
+    },
+    {
+      "id": "seal",
+      "label": "锥形瓶加塞密封",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.place_vessel_lid",
+      "input_bindings": {
+        "lid_id": {
+          "value": "锥形瓶塞"
+        },
+        "vessel_id": {
+          "value": "100mL锥形瓶"
+        },
+        "placement_state": {
+          "value": "closed"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.seal.control_profile_id"
+        }
+      },
+      "outputs": [
+        "lid_placed"
+      ],
+      "display": {
+        "title": "锥形瓶加塞密封"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_extract_pick"
+    },
+    {
+      "id": "flask_extract_pick",
+      "label": "夹取100mL锥形瓶",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_extract_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取100mL锥形瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_extract_move"
+    },
+    {
+      "id": "flask_extract_move",
+      "label": "将100mL锥形瓶移到甲醇提取水浴与磁力搅拌工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "甲醇提取水浴与磁力搅拌工位"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_extract_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶移到甲醇提取水浴与磁力搅拌工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_extract_place"
+    },
+    {
+      "id": "flask_extract_place",
+      "label": "将100mL锥形瓶放稳在甲醇提取水浴与磁力搅拌工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "甲醇提取水浴与磁力搅拌工位"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_extract_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶放稳在甲醇提取水浴与磁力搅拌工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_set"
+    },
+    {
+      "id": "extract_set",
+      "label": "设置甲醇提取水浴温度",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [
+        "extract_c"
+      ],
+      "operation_id": "water_bath.meta.set_temperature",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "temperature_c": {
+          "parameter_ref": "extract_c"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_set.control_profile_id"
+        }
+      },
+      "outputs": [
+        "temperature_set"
+      ],
+      "display": {
+        "title": "设置甲醇提取水浴温度"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_start"
+    },
+    {
+      "id": "extract_start",
+      "label": "启动甲醇提取水浴",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "water_bath.meta.start",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_start.control_profile_id"
+        }
+      },
+      "outputs": [
+        "running"
+      ],
+      "display": {
+        "title": "启动甲醇提取水浴"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "bath_ready"
+    },
+    {
+      "id": "bath_ready",
+      "label": "等待40℃水浴到位且密封与安全条件满足",
+      "kind": "guard",
+      "phase_id": "P06",
+      "requires": [
+        "timeout_s",
+        "extract_c"
+      ],
+      "check": "extraction_bath_temperature_and_seal_ready",
+      "data_refs": [
+        "extract_start.running",
+        "seal.lid_placed"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_speed"
+    },
+    {
+      "id": "extract_speed",
+      "label": "设置提取搅拌转速",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [
+        "speed_rpm"
+      ],
+      "operation_id": "magnetic_stirrer.meta.set_speed",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_speed.control_profile_id"
+        },
+        "speed_rpm": {
+          "parameter_ref": "speed_rpm"
+        }
+      },
+      "outputs": [
+        "speed_set"
+      ],
+      "display": {
+        "title": "设置提取搅拌转速"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_mix"
+    },
+    {
+      "id": "extract_mix",
+      "label": "启动样品甲醇提取搅拌",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "magnetic_stirrer.meta.start",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_mix.control_profile_id"
+        },
+        "object_id": {
+          "value": "100mL锥形瓶"
+        }
+      },
+      "outputs": [
+        "running"
+      ],
+      "display": {
+        "title": "启动样品甲醇提取搅拌"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_hold"
+    },
+    {
+      "id": "extract_hold",
+      "label": "搅拌20分钟并持续核对40℃水浴及密封反馈",
+      "kind": "wait",
+      "phase_id": "P06",
+      "requires": [
+        "extract_s",
+        "interval_s"
+      ],
+      "duration_ref": "extract_s",
+      "interval_ref": "interval_s",
+      "check": "temperature_stirring_and_seal_maintained",
+      "data_refs": [
+        "extract_mix.running"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_mix_stop"
+    },
+    {
+      "id": "extract_mix_stop",
+      "label": "停止甲醇提取搅拌",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "magnetic_stirrer.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_mix_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "停止甲醇提取搅拌"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "extract_heat_stop"
+    },
+    {
+      "id": "extract_heat_stop",
+      "label": "停止甲醇提取水浴",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "water_bath.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.extract_heat_stop.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "停止甲醇提取水浴"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_cool_pick"
+    },
+    {
+      "id": "flask_cool_pick",
+      "label": "夹取100mL锥形瓶",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_cool_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取100mL锥形瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_cool_move"
+    },
+    {
+      "id": "flask_cool_move",
+      "label": "将100mL锥形瓶移到静置冷却工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "静置冷却工位"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_cool_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶移到静置冷却工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "flask_cool_place"
+    },
+    {
+      "id": "flask_cool_place",
+      "label": "将100mL锥形瓶放稳在静置冷却工位",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "100mL锥形瓶"
+        },
+        "target_location_id": {
+          "value": "静置冷却工位"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.flask_cool_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将100mL锥形瓶放稳在静置冷却工位"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "cool"
+    },
+    {
+      "id": "cool",
+      "label": "等待样品冷却至现场室温，不以等待时长代替温度反馈",
+      "kind": "wait",
+      "phase_id": "P06",
+      "requires": [
+        "cooldown_s",
+        "interval_s"
+      ],
+      "duration_ref": "cooldown_s",
+      "interval_ref": "interval_s",
+      "check": "sample_at_measured_room_temperature",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "volume_method"
+    },
+    {
+      "id": "volume_method",
+      "label": "确认首次定容器具、开启容器及可能的转移方法",
+      "kind": "guard",
+      "phase_id": "P06",
+      "requires": [
+        "timeout_s",
+        "primary_profile"
+      ],
+      "check": "external_primary_volume_method",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "primary_volume"
+    },
+    {
+      "id": "primary_volume",
+      "label": "按登记方法完成首次甲醇定容",
+      "kind": "action",
+      "phase_id": "P06",
+      "requires": [
+        "primary_ml",
+        "primary_profile"
+      ],
+      "operation_id": "volumetric_station.meta.fill_to_mark",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.volumetric_station.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.primary_volume.control_profile_id"
+        },
+        "object_id": {
+          "resource_ref": "huajiao_bench.primary_volume.object_id"
+        },
+        "solvent_id": {
+          "value": "分析纯甲醇"
+        },
+        "target_volume_ml": {
+          "parameter_ref": "primary_ml"
+        },
+        "method_profile_id": {
+          "resource_ref": "huajiao_bench.primary_volume.method_profile_id"
+        }
+      },
+      "outputs": [
+        "volume_verified"
+      ],
+      "display": {
+        "title": "按登记方法完成首次甲醇定容"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "primary_valid"
+    },
+    {
+      "id": "primary_valid",
+      "label": "确认首次定容完成且样液已按方法混匀",
+      "kind": "guard",
+      "phase_id": "P06",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "primary_volume_and_mix_verified",
+      "data_refs": [
+        "primary_volume.volume_verified"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "filter_ready"
+    },
+    {
+      "id": "filter_ready",
+      "label": "确认滤纸规格、过滤供液、废液容器与接液切换配置",
+      "kind": "guard",
+      "phase_id": "P07",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "external_filtration_setup_ready",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "discard"
+    },
+    {
+      "id": "discard",
+      "label": "将初滤液25mL收集到甲醇废液容器",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [
+        "discard_ml"
+      ],
+      "operation_id": "filtration_station.meta.collect_volume",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.filtration_station.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.discard.control_profile_id"
+        },
+        "source_object_id": {
+          "value": "首次定容提取液"
+        },
+        "target_object_id": {
+          "value": "甲醇废液容器"
+        },
+        "volume_ml": {
+          "parameter_ref": "discard_ml"
+        }
+      },
+      "outputs": [
+        "volume_verified"
+      ],
+      "display": {
+        "title": "将初滤液25mL收集到甲醇废液容器"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "discard_ok"
+    },
+    {
+      "id": "discard_ok",
+      "label": "确认已弃去初滤液25mL，之后才切换保留滤液",
+      "kind": "guard",
+      "phase_id": "P07",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "discarded_volume_verified",
+      "data_refs": [
+        "discard.volume_verified"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "collect"
+    },
+    {
+      "id": "collect",
+      "label": "收集后续滤液到洁净接液容器",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [
+        "retained_ml"
+      ],
+      "operation_id": "filtration_station.meta.collect_volume",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.filtration_station.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.collect.control_profile_id"
+        },
+        "source_object_id": {
+          "value": "首次定容提取液"
+        },
+        "target_object_id": {
+          "value": "保留滤液容器"
+        },
+        "volume_ml": {
+          "parameter_ref": "retained_ml"
+        }
+      },
+      "outputs": [
+        "volume_verified"
+      ],
+      "display": {
+        "title": "收集后续滤液到洁净接液容器"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "collect_ok"
+    },
+    {
+      "id": "collect_ok",
+      "label": "确认滤液体积足够后续移取且无污染",
+      "kind": "guard",
+      "phase_id": "P07",
+      "requires": [
+        "timeout_s",
+        "retained_ml",
+        "aliquot_ml"
+      ],
+      "check": "retained_volume_and_dead_volume_verified",
+      "data_refs": [
+        "collect.volume_verified"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "pipette_pick"
+    },
+    {
+      "id": "pipette_pick",
+      "label": "夹取经确认规格的移液管或适配工具",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [],
+      "operation_id": "robot.meta.envelop_grasp",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤液移液工具"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.pipette_pick.control_profile_id"
+        }
+      },
+      "outputs": [
+        "grasp_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "夹取经确认规格的移液管或适配工具"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "pipette_source"
+    },
+    {
+      "id": "pipette_source",
+      "label": "移液工具对准保留滤液容器",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤液移液工具"
+        },
+        "target_location_id": {
+          "value": "保留滤液容器液面"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.pipette_source.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "移液工具对准保留滤液容器"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "aspirate"
+    },
+    {
+      "id": "aspirate",
+      "label": "吸取1mL保留滤液",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [
+        "aliquot_ml"
+      ],
+      "operation_id": "robot.meta.aspirate_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "滤液移液工具"
+        },
+        "source_object_id": {
+          "value": "保留滤液容器"
+        },
+        "volume_ml": {
+          "parameter_ref": "aliquot_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.aspirate.control_profile_id"
+        }
+      },
+      "outputs": [
+        "aspiration_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "吸取1mL保留滤液"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "pipette_target"
+    },
+    {
+      "id": "pipette_target",
+      "label": "移液工具对准100mL容量瓶",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤液移液工具"
+        },
+        "target_location_id": {
+          "value": "100mL容量瓶口"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.pipette_target.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "移液工具对准100mL容量瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "dispense"
+    },
+    {
+      "id": "dispense",
+      "label": "将1mL滤液加入100mL容量瓶",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [
+        "aliquot_ml"
+      ],
+      "operation_id": "robot.meta.dispense_liquid",
+      "input_bindings": {
+        "tool_id": {
+          "value": "滤液移液工具"
+        },
+        "target_object_id": {
+          "value": "100mL容量瓶"
+        },
+        "volume_ml": {
+          "parameter_ref": "aliquot_ml"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.dispense.control_profile_id"
+        }
+      },
+      "outputs": [
+        "dispense_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将1mL滤液加入100mL容量瓶"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "aliquot_ok"
+    },
+    {
+      "id": "aliquot_ok",
+      "label": "确认滤液移取完成",
+      "kind": "guard",
+      "phase_id": "P07",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "aliquot_verified",
+      "data_refs": [
+        "aspirate.aspiration_verified",
+        "dispense.dispense_verified"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "pipette_return_move"
+    },
+    {
+      "id": "pipette_return_move",
+      "label": "将滤液移液工具移回工具座",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [],
+      "operation_id": "robot.meta.move_grasped_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤液移液工具"
+        },
+        "target_location_id": {
+          "value": "移液工具座"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.pipette_return_move.control_profile_id"
+        }
+      },
+      "outputs": [
+        "motion_completed",
+        "operation_log"
+      ],
+      "display": {
+        "title": "将滤液移液工具移回工具座"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "pipette_return_place"
+    },
+    {
+      "id": "pipette_return_place",
+      "label": "放回滤液移液工具",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [],
+      "operation_id": "robot.meta.release_object",
+      "input_bindings": {
+        "object_id": {
+          "value": "滤液移液工具"
+        },
+        "target_location_id": {
+          "value": "移液工具座"
+        },
+        "purpose": {
+          "value": "place"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.pipette_return_place.control_profile_id"
+        }
+      },
+      "outputs": [
+        "release_verified",
+        "operation_log"
+      ],
+      "display": {
+        "title": "放回滤液移液工具"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "secondary_volume"
+    },
+    {
+      "id": "secondary_volume",
+      "label": "用甲醇定容100mL容量瓶至刻度",
+      "kind": "action",
+      "phase_id": "P07",
+      "requires": [
+        "secondary_ml"
+      ],
+      "operation_id": "volumetric_station.meta.fill_to_mark",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.volumetric_station.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.secondary_volume.control_profile_id"
+        },
+        "object_id": {
+          "value": "100mL容量瓶"
+        },
+        "solvent_id": {
+          "value": "分析纯甲醇"
+        },
+        "target_volume_ml": {
+          "parameter_ref": "secondary_ml"
+        },
+        "method_profile_id": {
+          "resource_ref": "huajiao_bench.secondary_volume.method_profile_id"
+        }
+      },
+      "outputs": [
+        "volume_verified"
+      ],
+      "display": {
+        "title": "用甲醇定容100mL容量瓶至刻度"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "secondary_valid"
+    },
+    {
+      "id": "secondary_valid",
+      "label": "确认二次定容及混匀完成",
+      "kind": "guard",
+      "phase_id": "P07",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "secondary_volume_and_mix_verified",
+      "data_refs": [
+        "secondary_volume.volume_verified"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "sample_wavelength"
+    },
+    {
+      "id": "sample_wavelength",
+      "label": "设置样品检测波长254nm",
+      "kind": "action",
+      "phase_id": "P08",
+      "requires": [
+        "sample_nm"
+      ],
+      "operation_id": "uv_spectrophotometer.meta.set_wavelength",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.sample_wavelength.control_profile_id"
+        },
+        "wavelength_nm": {
+          "parameter_ref": "sample_nm"
+        }
+      },
+      "outputs": [
+        "wavelength_set"
+      ],
+      "display": {
+        "title": "设置样品检测波长254nm"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "cuvette_blank"
+    },
+    {
+      "id": "cuvette_blank",
+      "label": "按仪器方法装入处理甲醇空白并确认比色皿状态",
+      "kind": "guard",
+      "phase_id": "P08",
+      "requires": [
+        "timeout_s",
+        "blank_profile"
+      ],
+      "check": "external_blank_cuvette_loaded",
+      "data_refs": [],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "blank"
+    },
+    {
+      "id": "blank",
+      "label": "使用本次处理甲醇空白设置参比",
+      "kind": "action",
+      "phase_id": "P08",
+      "requires": [],
+      "operation_id": "uv_spectrophotometer.meta.set_blank",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.blank.control_profile_id"
+        },
+        "blank_id": {
+          "value": "处理甲醇空白"
+        }
+      },
+      "outputs": [
+        "blank_set"
+      ],
+      "display": {
+        "title": "使用本次处理甲醇空白设置参比"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "cuvette_sample"
+    },
+    {
+      "id": "cuvette_sample",
+      "label": "按仪器方法装入样品比色皿并确认测量就绪",
+      "kind": "guard",
+      "phase_id": "P08",
+      "requires": [
+        "timeout_s"
+      ],
+      "check": "external_sample_cuvette_loaded",
+      "data_refs": [
+        "blank.blank_set"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "absorbance"
+    },
+    {
+      "id": "absorbance",
+      "label": "读取二次定容样液吸光度",
+      "kind": "action",
+      "phase_id": "P08",
+      "requires": [],
+      "operation_id": "uv_spectrophotometer.meta.read_absorbance",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.absorbance.control_profile_id"
+        },
+        "object_id": {
+          "value": "二次定容样液"
+        }
+      },
+      "outputs": [
+        "absorbance",
+        "valid"
+      ],
+      "display": {
+        "title": "读取二次定容样液吸光度"
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "range"
+    },
+    {
+      "id": "range",
+      "label": "吸光度在规定范围内且读数有效？",
+      "kind": "guard",
+      "phase_id": "P09",
+      "requires": [
+        "timeout_s",
+        "abs_min",
+        "abs_max"
+      ],
+      "check": {
+        "type": "absorbance_within_range",
+        "minimum_ref": "abs_min",
+        "maximum_ref": "abs_max",
+        "inclusive": true
+      },
+      "data_refs": [
+        "absorbance.absorbance",
+        "absorbance.valid"
+      ],
+      "display": {
+        "branch_labels": {
+          "on_pass": "是，按回归方程计算",
+          "on_fail": "否，停止计算并人工确认"
+        }
+      },
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "on_pass": "concentration",
+      "on_fail": "range_review"
+    },
+    {
+      "id": "concentration",
+      "label": "由吸光度和本次回归方程反算浓度",
+      "kind": "action",
+      "phase_id": "P09",
+      "requires": [],
+      "operation_id": "uv_spectrophotometer.meta.calculate_concentration",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.concentration.control_profile_id"
+        },
+        "absorbance": {
+          "result_ref": "absorbance.absorbance"
+        },
+        "slope": {
+          "result_ref": "fit.slope"
+        },
+        "intercept": {
+          "result_ref": "fit.intercept"
+        }
+      },
+      "outputs": [
+        "concentration"
+      ],
+      "display": {
+        "title": "由吸光度和本次回归方程反算浓度"
+      },
+      "data_refs": [
+        "absorbance.absorbance",
+        "fit.slope",
+        "fit.intercept"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "content"
+    },
+    {
+      "id": "content",
+      "label": "计算花椒麻味素含量与结果单位",
+      "kind": "action",
+      "phase_id": "P09",
+      "requires": [
+        "concentration_unit",
+        "primary_ml",
+        "aliquot_ml",
+        "secondary_ml",
+        "content_profile"
+      ],
+      "operation_id": "uv_spectrophotometer.meta.convert_sample_content",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.uv_spectrophotometer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.content.control_profile_id"
+        },
+        "concentration": {
+          "result_ref": "concentration.concentration"
+        },
+        "concentration_unit": {
+          "parameter_ref": "concentration_unit"
+        },
+        "sample_mass_g": {
+          "result_ref": "sample_mass.net_mass_g"
+        },
+        "primary_volume_ml": {
+          "parameter_ref": "primary_ml"
+        },
+        "aliquot_ml": {
+          "parameter_ref": "aliquot_ml"
+        },
+        "secondary_volume_ml": {
+          "parameter_ref": "secondary_ml"
+        },
+        "method_profile_id": {
+          "resource_ref": "huajiao_bench.content.method_profile_id"
+        }
+      },
+      "outputs": [
+        "content",
+        "unit"
+      ],
+      "display": {
+        "title": "计算花椒麻味素含量与结果单位"
+      },
+      "data_refs": [
+        "concentration.concentration",
+        "sample_mass.net_mass_g"
+      ],
+      "on_error": "stop_stirrer",
+      "on_timeout": "stop_stirrer",
+      "next": "complete"
+    },
+    {
+      "id": "complete",
+      "label": "记录结果、单位和数据来源，不代表已执行设备",
+      "kind": "end",
+      "phase_id": "finish",
+      "requires": []
+    },
+    {
+      "id": "range_review",
+      "label": "停止计算，调整取样量及复测方法需人工确认，不自动重试",
+      "kind": "end",
+      "phase_id": "range_review",
+      "requires": []
+    },
+    {
+      "id": "stop_stirrer",
+      "label": "异常时请求停止磁力搅拌",
+      "kind": "action",
+      "phase_id": "exception",
+      "requires": [],
+      "operation_id": "magnetic_stirrer.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.magnetic_stirrer.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.stop_stirrer.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "异常时请求停止磁力搅拌"
+      },
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "stop_bath"
+    },
+    {
+      "id": "stop_bath",
+      "label": "异常时请求停止水浴加热",
+      "kind": "action",
+      "phase_id": "exception",
+      "requires": [],
+      "operation_id": "water_bath.meta.stop",
+      "input_bindings": {
+        "device_id": {
+          "resource_ref": "huajiao_bench.devices.water_bath.device_id"
+        },
+        "control_profile_id": {
+          "resource_ref": "huajiao_bench.stop_bath.control_profile_id"
+        }
+      },
+      "outputs": [
+        "stopped"
+      ],
+      "display": {
+        "title": "异常时请求停止水浴加热"
+      },
+      "on_error": "review",
+      "on_timeout": "review",
+      "next": "review"
+    },
+    {
+      "id": "review",
+      "label": "停止下发，保留记录并人工复核",
+      "kind": "end",
+      "phase_id": "exception",
+      "requires": []
+    }
+  ],
+  "phases": [
+    {
+      "id": "P01",
+      "label": "P01 准备样品、甲醇和检测对照材料",
+      "document_label": "准备标准品、甲醇与待测样品",
+      "document_step_id": "P01",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "核对物料，并确认甲醇操作工位通风正常",
+        "pending_note": "等待通风与现场安全条件确认"
+      }
+    },
+    {
+      "id": "P02",
+      "label": "P02 配制已知浓度的对照液，准备空白对照",
+      "document_label": "制备系列标准液与甲醇空白对照",
+      "document_step_id": "P02",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "标准液用于浓度对照；空白对照不加样品",
+        "pending_note": "等待对照液配方和空白处理方法确认"
+      }
+    },
+    {
+      "id": "P03",
+      "label": "P03 测量对照液，建立浓度换算关系",
+      "document_label": "使用甲醇空白建立标准曲线及回归方程",
+      "document_step_id": "P03",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "用标准液的浓度和吸光度建立标准曲线",
+        "pending_note": "等待对照液实测数据和检测条件确认"
+      }
+    },
+    {
+      "id": "P04",
+      "label": "P04 加热并搅拌均匀后取样",
+      "document_label": "样品预热、均质与示例量取样",
+      "document_step_id": "P04",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "{{preheat_c}}℃水浴至清澈透明，搅拌均匀后按本次目标质量取样",
+        "pending_note": "等待加热和搅拌状态反馈"
+      }
+    },
+    {
+      "id": "P05",
+      "label": "P05 称量并记录实际样品质量",
+      "document_label": "称量并记录样品实际重量m",
+      "document_step_id": "P05",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "加样后总质量减去空瓶质量，得到实际取样质量",
+        "pending_note": "等待称量设备反馈"
+      }
+    },
+    {
+      "id": "P06",
+      "label": "P06 加入甲醇提取，冷却后补足体积",
+      "document_label": "甲醇提取、搅拌、冷却与定容",
+      "document_step_id": "P06",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "加入{{methanol_ml}}mL甲醇，在{{extract_c}}℃搅拌20分钟\n冷却至室温后，补加甲醇至{{primary_ml}}mL",
+        "pending_note": "等待控温、搅拌反馈及首次补足体积的方法确认",
+        "subtitle_without_parameters": "按本次确认量加入甲醇，在40℃搅拌20分钟\n冷却至室温后，补加甲醇至100mL"
+      }
+    },
+    {
+      "id": "P07",
+      "label": "P07 过滤提取液，取少量滤液稀释",
+      "document_label": "过滤、弃初滤液与二次定容",
+      "document_step_id": "P07",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "弃去最先流出的{{discard_ml}}mL滤液\n取后续{{aliquot_ml}}mL滤液，补加甲醇至{{secondary_ml}}mL",
+        "pending_note": "等待过滤接液和移液操作就绪"
+      }
+    },
+    {
+      "id": "P08",
+      "label": "P08 用紫外分光光度计测量样品",
+      "document_label": "紫外检测并读取样品吸光度",
+      "document_step_id": "P08",
+      "control": false,
+      "diagram": {
+        "preserve_title": true,
+        "user_facing": true,
+        "subtitle": "先用空白对照设置参比，再在{{sample_nm}}nm读取样品吸光度",
+        "pending_note": "等待空白处理方法和仪器测量就绪"
+      }
+    },
+    {
+      "id": "P09",
+      "label": "P09 判断读数范围并计算麻味素含量",
+      "document_label": "吸光度范围判断与含量计算",
+      "document_step_id": "P09",
+      "control": false,
+      "diagram": {
+        "shape": "condition",
+        "subtitle": "吸光度{{abs_min}}～{{abs_max}}且读数有效：计算含量",
+        "next_label": "是",
+        "preserve_title": true,
+        "user_facing": true,
+        "pending_note": "等待实测读数和含量换算方法确认"
+      }
+    },
+    {
+      "id": "finish",
+      "label": "检测流程结束，结果待核验",
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "保留检测结果、单位和测量记录"
+      }
+    },
+    {
+      "id": "range_review",
+      "label": "吸光度超范围：人工确认取样与复测方案",
+      "control": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止计算，由人员确认取样和复测方法"
+      }
+    },
+    {
+      "id": "exception",
+      "label": "异常停机与人工复核",
+      "control": true,
+      "exception": true,
+      "diagram": {
+        "user_facing": true,
+        "preserve_title": true,
+        "subtitle": "停止搅拌与加热，保留记录并人工检查"
+      }
+    }
+  ],
+  "resource_file": "data/huajiao-resources.json",
+  "external_modules": [
+    {
+      "id": "sample_preparation",
+      "label": "样品前处理模块",
+      "status": "pending",
+      "parameter_fields": [
+        "series_profile",
+        "blank_profile",
+        "primary_profile",
+        "retained_ml"
+      ],
+      "responsibilities": [
+        "标准液与空白制备",
+        "定容器具、转移与滤液收集",
+        "返回制备记录与样品就绪状态"
+      ]
+    },
+    {
+      "id": "device_control",
+      "label": "设备控制模块",
+      "status": "pending",
+      "parameter_fields": [
+        "speed_rpm",
+        "warmup_s",
+        "cooldown_s",
+        "timeout_s",
+        "interval_s"
+      ],
+      "responsibilities": [
+        "搅拌转速、设备等待与轮询策略",
+        "按流程要求控温和搅拌",
+        "返回设备状态、完成信号和异常反馈"
+      ]
+    },
+    {
+      "id": "uv_detection",
+      "label": "紫外检测模块",
+      "status": "pending",
+      "parameter_fields": [
+        "standard_nm",
+        "dataset_id"
+      ],
+      "responsibilities": [
+        "标准液及样品检测条件的一致性",
+        "空白参比、标准点与样品测量",
+        "返回有来源的吸光度数据及有效性标记"
+      ]
+    },
+    {
+      "id": "result_processing",
+      "label": "数据处理模块",
+      "status": "pending",
+      "parameter_fields": [
+        "concentration_unit",
+        "content_profile"
+      ],
+      "responsibilities": [
+        "标准曲线、单位及含量换算规则",
+        "结合实测质量和稀释关系计算",
+        "返回结果、单位与计算依据，不默认启用关系不明的公式"
+      ]
+    }
+  ],
+  "scope": "仅本次提供方法的完整花椒麻度检测编排草案。标准液配方、标准测量记录、处理甲醇空白、首次定容器具、含量换算方法和结果单位未由原文明确，必须分别补充并等待实际记录。不将约0.1g或约50mL当作实测值，不将样品254nm自动赋给标准液；不自动启用y=(x-0.0017)/(0.022m)，不自动调整超范围样品。外部制备、标准测量、装载比色皿等只登记等待接口，非已自动实现。",
+  "blocked_request_patterns": [
+    {
+      "pattern": "跳过(?:空白|标准曲线|范围检查)|直接(?:套用|使用).*0\\.022",
+      "message": "本场景不能跳过空白、标准曲线或范围检查，也不能在单位与关系不明确时直接套用另列公式。"
+    }
+  ],
+  "limits": {
+    "on_error": "stop_and_request_review",
+    "on_timeout": "stop_and_request_review"
+  }
+}
