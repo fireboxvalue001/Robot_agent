@@ -20,6 +20,7 @@ RUN python -m pip install --no-cache-dir \
 COPY backend/ ./backend/
 COPY data/ ./data/
 COPY knowledge/ ./knowledge/
+COPY docs/PROJECT_RULES.md ./docs/PROJECT_RULES.md
 COPY schemas/ ./schemas/
 COPY offline_eval.py offline_plan_adapter.py offline_experiment.py ./
 COPY examples/offline-eval-suite.json ./examples/

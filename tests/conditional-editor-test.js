@@ -63,6 +63,14 @@ const definition = { ...scene, parameters: {}, nodes: scene.nodes.map(node => ({
   ...(node.operation_id ? { operation_version: byId.get(node.operation_id).version } : {}) })) };
 const trace = { validation: {}, decision: { logical_executable: true } };
 context.receivePlannerResult({ status: "success", workflow_definition: definition, reasoning_trace: trace });
+vm.runInContext('semanticResultStale = true;', context);
+assert.equal(context.window.getAgentHarnessInput().workflow.scenario_id, definition.scenario_id);
+get('intent-input').value = 'changed input';
+assert.throws(()=>context.window.getAgentHarnessInput(), /输入已修改/);
+get('intent-input').value = '';
+vm.runInContext('localPlanningInProgress = true;', context);
+assert.throws(()=>context.window.getAgentHarnessInput(), /正在生成流程/);
+vm.runInContext('localPlanningInProgress = false; semanticResultStale = false;', context);
 assert.equal(JSON.parse(vm.runInContext("JSON.stringify(workflow.map(step => step.operation.meta_operation_id))", context)).length, 3);
 context.renderFlow(context.validateWorkflow());
 assert.equal((get("semantic-flow").innerHTML.match(/draggable="true"/g) || []).length, 3);

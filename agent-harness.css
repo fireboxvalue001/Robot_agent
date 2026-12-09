@@ -1,0 +1,28 @@
+#agent-harness { width:min(1600px,95vw); max-width:95vw; max-height:90vh; box-sizing:border-box; background:#111927; color:#e8edf5; border:1px solid #75609e; border-radius:10px; padding:20px; }
+#agent-harness::backdrop { background:#0009; }
+#agent-harness header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+#agent-harness h2 { margin:0 0 8px; }
+#agent-harness p { font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+#agent-harness select { display:block; width:100%; margin-top:8px; padding:8px; background:#0a101a; color:#edf2fa; border:1px solid #63728a; border-radius:5px; }
+#agent-harness .harness-config { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px; }
+#agent-harness .harness-actions { display:flex;flex-wrap:wrap;gap:10px;margin:14px 0; }
+#agent-harness .button { background:#284768;color:#fff;border:1px solid #769fca;cursor:pointer; }
+#agent-harness .primary { background:#6550a6; }
+#agent-harness .button:disabled { opacity:.5;cursor:not-allowed; }
+#agent-harness details { margin:10px 0; }
+#agent-harness pre { max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px; }
+#agent-harness .harness-graphs { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px; }
+#agent-harness section { min-width:0;padding:12px;border:1px solid #394a63;border-radius:7px;margin-top:12px; }
+#agent-harness .harness-error { color:#ff9ba9; }
+#agent-harness .harness-verdict-pass { color:#64dbb0; }
+#agent-harness .harness-verdict-fail { color:#ff9ba9; }
+#agent-harness .harness-verdict-unknown { color:#f4cd72; }
+#agent-harness .harness-findings { padding-left:24px; }
+#agent-harness .harness-findings li { padding:12px;margin:10px 0;background:#1a283a;border-radius:6px; }
+#agent-harness .harness-findings p { margin:5px 0; }
+#agent-harness .harness-table { overflow:auto; }
+#agent-harness table { border-collapse:collapse;width:100%;font-size:13px; }
+#agent-harness td,#agent-harness th { border:1px solid #43536d;padding:10px;text-align:left; }
+#agent-harness [data-harness-history] { margin:4px; }
+#agent-harness [aria-disabled="true"] { pointer-events:none;cursor:default; }
+@media(max-width:900px) { #agent-harness .harness-graphs { grid-template-columns:1fr; } }

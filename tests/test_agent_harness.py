@@ -1,0 +1,416 @@
+"""Device-free harness contracts; fake models are confined to tests."""
+import asyncio
+import copy
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi import BackgroundTasks, HTTPException
+
+from backend.agent_harness import router
+from backend.agent_harness.checks import prompt_context, validate_agent_output
+from backend.agent_harness.contracts import AgentResponse, ComparisonRequest, ModelSelection, RunRequest
+from backend.agent_harness.decisions import DecisionOutput, ReportAssemblyError, materialize, response_schema
+from backend.agent_harness.knowledge import assigned_rules, runtime_rules
+from backend.agent_harness.models import Gateway, Profile, gateway_config, generate
+from backend.agent_harness.service import HarnessService, redact
+from backend.agent_harness.store import RunStore, run_item
+from backend.planner.conditional import plan_conditional
+from backend.planner.scenarios import ROOT
+from backend.planner.types import PlannerRequest
+
+
+def workflow(scene='vd10_screen_robot_quality', text='VD10机械臂触屏查看质量状态'):
+    return plan_conditional(PlannerRequest(scenario_id=scene, text=text,
+        knowledge_mode='demo', model_mode='deterministic'), None)['workflow_definition']
+
+
+def response_for(messages):
+    prompt = json.loads(messages[1]['content'])
+    role = messages[0]['content'].rsplit('：', 1)[-1]
+    wf = prompt['workflow']
+    output = {'verdict': 'unknown', 'summary': '测试输出：方法依据仍有缺口。',
+              'checks': [{'rule_id': r['id'], 'verdict': 'unknown', 'step_ids': [],
+                          'note': '测试保留不确定性。'} for r in prompt['rules']],
+              'recommendations': [], 'coverage': [], 'phases': []}
+    for phase in wf['phases']:
+        nodes = [n for n in wf['nodes'] if n['phase_id'] == phase['id']]
+        if role == 'capability' and nodes:
+            output['coverage'].append({'phase_id': phase['id'], 'step_ids': [n['id'] for n in nodes],
+                'operation_ids': sorted({n['operation_id'] for n in nodes if n.get('operation_id')}),
+                'verdict': 'unknown', 'note': '测试映射，不声称实验方法已通过。'})
+        if role == 'visualization':
+            required = {k for n in nodes for k in n.get('requires', [])}
+            fields = [c['field'] for c in wf['clarifications'] if c['kind'] == 'parameter' and c['field'] in required]
+            output['phases'].append({'phase_id': phase['id'], 'title': '检查样品与仪器',
+                                    'subtitle': '按既定操作处理样品，异常时停止并复核。', 'parameter_fields': fields})
+    if role == 'capability':
+        output['verdict'] = prompt['capability_inventory']['verdict']
+        for check in output['checks']: check['verdict'] = output['verdict']
+        for row in output['coverage']: row['verdict'] = 'matched'
+    return output
+
+
+def decision_for(messages):
+    contract = json.loads(messages[1]['content'])['decision_contract']
+    decisions = []
+    for question in contract['questions']:
+        choices = [c['id'] for c in question['choices']]
+        choice = 'pass' if 'pass' in choices else choices[0]
+        decisions.append({'question_id': question['id'], 'choice_id': choice,
+                          'issue_ids': question['allowed_issue_ids'] if choice == 'fail' else []})
+    return {'decisions': decisions, 'views': [{'phase_id': v['phase_id'],
+        'title_choice': v['titles'][0]['id'], 'subtitle_choice': v['subtitles'][0]['id']} for v in contract['views']]}
+
+
+def fake_model(gateway, profile, messages):
+    return json.dumps(decision_for(messages), ensure_ascii=False), {
+        'model': profile['model'], 'prompt_tokens': 100, 'completion_tokens': 50}
+
+
+class AgentHarnessTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = workflow()
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = RunStore(Path(self.temp.name) / 'runs.sqlite3')
+        self.gateway = Gateway('https://model.invalid/v1', 'test-shared-key-not-real', {
+            'default': Profile(model='test-A').model_dump(),
+            'alternate': Profile(model='test-B', json_mode=False).model_dump()})
+        self.service = HarnessService(store=self.store, config_loader=lambda: self.gateway, model_call=fake_model)
+        self.request = RunRequest(task='检查触屏流程', workflow=copy.deepcopy(self.base))
+
+    def run_job(self, request=None, model=None):
+        if model:
+            self.service.model_call = model
+        item, job = self.service.prepare(request or self.request)
+        self.store.reserve([item])
+        self.service.execute(*job)
+        return self.store.get(item['id'])
+
+    def context(self, wf=None):
+        return self.service.context(RunRequest(task='test', workflow=wf or self.request.workflow))
+
+    def valid_output(self, role, context=None):
+        c = context or self.context()
+        return response_for([{'content': '职责：' + role}, {'content': json.dumps(prompt_context(c, role, {}))}])
+
+    def test_three_stages_are_persisted_and_source_is_immutable(self):
+        before = copy.deepcopy(self.request.workflow)
+        record = self.run_job()
+        self.assertEqual(record['status'], 'completed')
+        self.assertEqual(record['result']['conclusion'], 'pass')
+        self.assertEqual(record['result']['metrics']['model_calls'], 3)
+        self.assertEqual(record['result']['metrics']['completion_tokens'], 150)
+        self.assertIsNone(record['result']['metrics']['accuracy'])
+        self.assertFalse(record['execution_allowed'])
+        self.assertEqual(before, self.request.workflow)
+        self.assertNotIn(self.gateway.api_key, json.dumps(record))
+        self.assertEqual(RunStore(self.store.path).get(record['id']), record)
+
+    def test_profiles_use_same_credential_without_mutating_environment(self):
+        calls = []
+        def model(g, profile, messages):
+            calls.append((g.api_key, profile['model']))
+            return fake_model(g, profile, messages)
+        request = self.request.model_copy(update={'models': ModelSelection(ordering='alternate')})
+        env = dict(os.environ)
+        self.run_job(request, model)
+        self.assertEqual(calls, [(self.gateway.api_key, 'test-A'), (self.gateway.api_key, 'test-B'), (self.gateway.api_key, 'test-A')])
+        self.assertEqual(dict(os.environ), env)
+
+    def test_no_key_or_unregistered_model_fails_before_reservation(self):
+        self.service.config_loader = lambda: Gateway('https://model.invalid', '', self.gateway.profiles)
+        with self.assertRaises(ValueError):
+            self.service.prepare(self.request)
+        self.service.config_loader = lambda: self.gateway
+        with self.assertRaises(ValueError):
+            self.service.prepare(self.request.model_copy(update={'models': ModelSelection(ordering='unregistered')}))
+        self.assertEqual(self.store.recent(), [])
+
+    def test_runtime_knowledge_is_applicable_and_approval_scoped(self):
+        hua = runtime_rules(ROOT, 'huajiao_madu_detection')
+        oil = runtime_rules(ROOT, 'leather_fat_extraction')
+        self.assertIn('DOMAIN.HUAJIAO_PRESENTATION', {r['id'] for r in hua['rules']})
+        self.assertNotIn('DOMAIN.HUAJIAO_PRESENTATION', {r['id'] for r in oil['rules']})
+        self.assertIn('DOMAIN.EXTRACTION_OWNERSHIP', {r['id'] for r in oil['rules']})
+        self.assertTrue(hua['knowledge_gaps'])
+        self.assertTrue(all('pending/' not in s['path'] for s in hua['sources']))
+        self.assertEqual({r['id'] for r in assigned_rules(hua, 'capability')},
+                         {'PROJECT.2.2', 'PROJECT.2.4', 'PROJECT.2.7'})
+        self.assertIn('PROJECT.5.5', {r['id'] for r in assigned_rules(hua, 'visualization')})
+
+    def test_large_scenarios_retain_existing_graph_and_parameter_ownership(self):
+        for scene, text in [('huajiao_madu_detection', '花椒麻度检测'),
+                            ('leather_fat_extraction', '执行完整油脂提取实验'),
+                            ('soxhlet_simulation', '执行完整模拟油脂提取实验')]:
+            c = self.context(workflow(scene, text))
+            self.assertTrue(c['hard_checks']['passed'], c['hard_checks']['issues'])
+            for role in ('capability', 'ordering', 'visualization'):
+                validate_agent_output(role, AgentResponse.model_validate(self.valid_output(role, c)), c)
+            prompt = prompt_context(c, 'ordering', {})
+            self.assertLess(len(json.dumps(prompt).encode()), 650000)
+            self.assertEqual(len(prompt['workflow']['nodes']), len(c['workflow']['nodes']))
+
+    def test_program_gate_rejects_unknown_capability_and_wrong_bindings(self):
+        wf = copy.deepcopy(self.base)
+        action = next(n for n in wf['nodes'] if n.get('operation_id'))
+        action['operation_id'] = 'invented.operation'
+        self.assertFalse(self.context(wf)['hard_checks']['passed'])
+        wf = copy.deepcopy(self.base)
+        action = next(n for n in wf['nodes'] if n.get('operation_id'))
+        action['arguments']['target_control'] = {'value': 'different.control'}
+        codes = {i['code'] for i in self.context(wf)['hard_checks']['issues']}
+        self.assertIn('INPUT_BINDING_DIFFERENCE', codes)
+
+    def test_program_gate_detects_branch_and_document_value_changes(self):
+        wf = copy.deepcopy(self.base)
+        wf['entry'] = next(n['id'] for n in wf['nodes'] if n.get('operation_id'))
+        self.assertIn('ENTRY_DIFFERENCE', {i['code'] for i in self.context(wf)['hard_checks']['issues']})
+        wf = workflow('huajiao_madu_detection', '花椒麻度检测')
+        wf['parameters']['sample_nm']['value'] = 999
+        self.assertIn('METHOD_VALUE_DIFFERENCE', {i['code'] for i in self.context(wf)['hard_checks']['issues']})
+        wf['parameters']['speed_rpm'] = {'value': 200, 'source': 'user_text', 'quote': '200rpm'}
+        self.assertIn('MODULE_VALUE_NOT_VERIFIED', {i['code'] for i in self.context(wf)['hard_checks']['issues']})
+
+    def test_invalid_outputs_retry_bounded_without_baseline_fallback(self):
+        record = self.run_job(model=lambda *args: ('not JSON', {}))
+        self.assertEqual(record['status'], 'partial_failed')
+        self.assertEqual(record['result']['metrics']['model_calls'], 6)
+        self.assertTrue(all(s['output'] is None for s in record['result']['stages'].values()))
+        self.assertEqual(record['snapshot']['context']['workflow'], self.base)
+
+    def test_retry_can_recover_and_accidental_key_echo_is_redacted(self):
+        calls = []
+        def model(g, profile, messages):
+            calls.append(1)
+            if len(calls) == 1:
+                raise RuntimeError(g.api_key)
+            return json.dumps(decision_for(messages)), {'provider_note': g.api_key}
+        record = self.run_job(model=model)
+        self.assertEqual(record['status'], 'completed')
+        self.assertEqual(record['result']['metrics']['model_calls'], 4)
+        self.assertNotIn(self.gateway.api_key, json.dumps(record))
+        self.assertIsNone(record['result']['metrics']['completion_tokens'])
+
+    def test_escaped_credential_echo_does_not_break_or_leak_json(self):
+        secret = 'test-"quoted"-credential'
+        value = {'summary': secret, 'raw': json.dumps({'summary': secret})}
+        safe = redact(value, secret)
+        self.assertEqual(safe['summary'], '[REDACTED]')
+        self.assertNotIn('credential', safe['raw'])
+        self.assertEqual(json.loads(safe['raw'])['summary'], '[REDACTED]')
+
+    def test_rule_coverage_and_capability_coverage_cannot_be_faked(self):
+        c = self.context()
+        for mutation in ('rules', 'steps', 'coverage', 'operation'):
+            out = self.valid_output('capability', c)
+            if mutation == 'rules': out['checks'].pop()
+            if mutation == 'steps': out['checks'][0]['step_ids'] = ['unknown-step']
+            if mutation == 'coverage': out['coverage'] = []
+            if mutation == 'operation': out['coverage'][0]['operation_ids'] = ['invented.operation']
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                validate_agent_output('capability', AgentResponse.model_validate(out), c)
+
+    def test_visualization_rejects_dropped_phases_internal_terms_and_new_values(self):
+        c = self.context()
+        for mutation in ('phases', 'internal', 'number', 'html', 'url', 'fields'):
+            out = self.valid_output('visualization', c)
+            if mutation == 'phases': out['phases'].pop()
+            if mutation == 'internal': out['phases'][0]['subtitle'] = '3次能力调用，定义已匹配'
+            if mutation == 'number': out['phases'][0]['subtitle'] = '加热至999度'
+            if mutation == 'html': out['phases'][0]['subtitle'] = '<script>alert()</script>'
+            if mutation == 'url': out['phases'][0]['subtitle'] = 'https://example.com'
+            if mutation == 'fields': out['phases'][0]['parameter_fields'] = ['speed_rpm']
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                validate_agent_output('visualization', AgentResponse.model_validate(out), c)
+
+    def test_disabling_an_agent_is_not_model_failure_or_a_pass(self):
+        request = self.request.model_copy(update={'disabled_agents': ['ordering']})
+        record = self.run_job(request)
+        self.assertEqual(record['result']['stages']['ordering']['status'], 'disabled')
+        self.assertEqual(record['result']['metrics']['model_calls'], 2)
+        self.assertEqual(record['result']['conclusion'], 'unknown')
+
+    def test_instrument_model_name_is_not_an_experimental_number(self):
+        c = self.context()
+        out = self.valid_output('visualization', c)
+        out['phases'][0]['title'] = '检查VD10屏幕'
+        validate_agent_output('visualization', AgentResponse.model_validate(out), c)
+        out['phases'][0]['title'] = '检查VD999屏幕'
+        with self.assertRaises(ValueError):
+            validate_agent_output('visualization', AgentResponse.model_validate(out), c)
+
+    def test_rule_failure_cannot_be_hidden_by_unknown_summary(self):
+        out = self.valid_output('ordering')
+        out['checks'][0]['verdict'] = 'fail'
+        with self.assertRaises(ValueError): AgentResponse.model_validate(out)
+
+    def test_finite_choices_reject_free_text_unknown_ids_and_missing_phases(self):
+        c = self.context()
+        for role in ('capability', 'ordering', 'visualization'):
+            contract = c['decision_contracts'][role]
+            messages = [{}, {'content': json.dumps({'decision_contract': contract})}]
+            valid = decision_for(messages)
+            output = materialize(valid, contract, role, c)
+            validate_agent_output(role, output, c)
+            self.assertEqual(output.verdict, 'pass')
+            for change in ('free_text', 'unknown_question', 'unknown_choice', 'invented_issue', 'duplicate'):
+                bad = copy.deepcopy(valid)
+                if change == 'free_text': bad['summary'] = 'unbounded model text'
+                if change == 'unknown_question': bad['decisions'][0]['question_id'] = 'invented'
+                if change == 'unknown_choice': bad['decisions'][0]['choice_id'] = 'invented'
+                if change == 'invented_issue': bad['decisions'][0]['issue_ids'] = ['invented']
+                if change == 'duplicate': bad['decisions'].append(bad['decisions'][0])
+                with self.subTest(role=role, change=change), self.assertRaises(ValueError):
+                    materialize(bad, contract, role, c)
+            if valid['views']:
+                valid['views'].pop()
+                with self.assertRaises(ValueError): materialize(valid, contract, role, c)
+
+    def test_huajiao_missing_parameters_do_not_prevent_visualization_or_capability_pass(self):
+        wf = workflow('huajiao_madu_detection', '花椒麻度检测')
+        before = copy.deepcopy(wf)
+        record = self.run_job(RunRequest(task='花椒麻度检测', workflow=wf))
+        result = record['result']
+        self.assertEqual(result['stages']['capability']['output']['verdict'], 'pass')
+        self.assertEqual(result['stages']['visualization']['status'], 'completed', result)
+        phases = {p['phase_id']: p for p in result['stages']['visualization']['output']['phases']}
+        self.assertIn('sample_target_g', phases['P04']['parameter_fields'])
+        self.assertIn('methanol_ml', phases['P06']['parameter_fields'])
+        self.assertEqual(wf, before)
+        self.assertFalse(record['execution_allowed'])
+
+    def test_visualization_continues_when_previous_agents_fail(self):
+        def model(gateway, profile, messages):
+            if not messages[0]['content'].endswith('visualization'):
+                return '{"unbounded":"not allowed"}', {}
+            return fake_model(gateway, profile, messages)
+        record = self.run_job(model=model)
+        stages = record['result']['stages']
+        self.assertEqual(stages['capability']['status'], 'failed')
+        self.assertEqual(stages['ordering']['status'], 'failed')
+        self.assertEqual(stages['visualization']['status'], 'completed')
+
+    def test_full_oil_extraction_accepts_199_program_generated_coverage_rows(self):
+        wf = workflow('leather_fat_extraction', '执行一次完整的油脂提取实验')
+        record = self.run_job(RunRequest(task='完整油脂提取', workflow=wf,
+            disabled_agents=['ordering', 'visualization']))
+        stage = record['result']['stages']['capability']
+        self.assertEqual(stage['status'], 'completed', stage)
+        self.assertEqual(stage['output']['verdict'], 'pass')
+        self.assertEqual(len(stage['output']['coverage']), 199)
+        self.assertEqual(len(stage['attempts']), 1)
+        self.assertTrue(stage['attempts'][0]['accepted'])
+        self.assertEqual(record['result']['capability_check']['missing_operations'], [])
+        self.assertEqual(record['snapshot']['context']['workflow'], wf)
+
+    def test_missing_capability_has_explicit_name_location_and_reason(self):
+        wf = copy.deepcopy(self.base)
+        action = next(n for n in wf['nodes'] if n.get('operation_id'))
+        action['operation_id'] = 'not.registered'
+        record = self.run_job(RunRequest(task='test', workflow=wf))
+        check = record['result']['capability_check']
+        self.assertEqual(check['verdict'], 'fail')
+        item = check['missing_operations'][0]
+        self.assertEqual(item['operation_id'], 'not.registered')
+        self.assertEqual(item['name'], action['label'])
+        self.assertIn(action['id'], item['step_ids'])
+        self.assertIn('没有对应操作', item['reason'])
+        self.assertEqual(record['result']['stages']['capability']['output']['verdict'], 'fail')
+
+    def test_internal_report_failure_is_not_retried_as_bad_model_output(self):
+        from backend.agent_harness import service as module
+        original = module.materialize
+        def assemble(raw, contract, role, context):
+            if role == 'capability':
+                raise ReportAssemblyError([{'field': 'coverage', 'type': 'too_long', 'message': 'test internal limit'}])
+            return original(raw, contract, role, context)
+        with patch.object(module, 'materialize', side_effect=assemble):
+            record = self.run_job()
+        stage = record['result']['stages']['capability']
+        self.assertEqual(stage['error_code'], 'REPORT_ASSEMBLY')
+        self.assertEqual(len(stage['attempts']), 1)
+        self.assertEqual(stage['attempts'][0]['error_details'][0]['field'], 'coverage')
+        self.assertEqual(record['result']['capability_check']['verdict'], 'pass')
+        self.assertEqual(record['result']['stages']['visualization']['status'], 'completed')
+        self.assertEqual(record['result']['metrics']['model_calls'], 3)
+
+    def test_restart_marks_incomplete_runs_interrupted_and_capacity_is_atomic(self):
+        items = [run_item({}, {}) for _ in range(6)]
+        self.store.reserve(items)
+        with self.assertRaises(ValueError): self.store.reserve([run_item({}, {})])
+        self.assertEqual(len(self.store.recent()), 6)
+        self.store.recover()
+        self.assertEqual({r['status'] for r in self.store.recent()}, {'interrupted'})
+        self.store.reserve([run_item({}, {})])
+
+    def test_comparison_freezes_context_and_keeps_original_request(self):
+        request = ComparisonRequest(task=self.request.task, workflow=self.base, variants=[
+            {'label': 'full'}, {'label': 'without-order', 'disabled_agents': ['ordering']}])
+        tasks = BackgroundTasks()
+        with patch.object(router, 'harness_service', self.service):
+            response = router.create_comparison(request, tasks)
+            asyncio.run(tasks())
+            report = router.get_comparison(response['comparison_id'])
+            self.assertEqual(report['status'], 'completed')
+            self.assertEqual(len({r['context_sha256'] for r in report['rows']}), 1)
+            self.assertEqual([r['metrics']['model_calls'] for r in report['rows']], [3, 2])
+            parent = next(r for r in router.recent_runs()['items'] if r['kind'] == 'comparison')
+            self.assertEqual(parent['status'], 'completed')
+            self.assertFalse(router.status()['execution_allowed'])
+            self.assertNotIn(self.gateway.api_key, json.dumps(router.status()))
+            with self.assertRaises(HTTPException) as exc: router.get_run('missing')
+            self.assertEqual(exc.exception.status_code, 404)
+
+    def test_bounded_requests_reject_execution_duplicate_nodes_and_large_comparisons(self):
+        wf = copy.deepcopy(self.base)
+        wf['execution_allowed'] = True
+        with self.assertRaises(ValueError): RunRequest(task='test', workflow=wf)
+        wf = copy.deepcopy(self.base)
+        wf['nodes'].append(wf['nodes'][0])
+        with self.assertRaises(ValueError): RunRequest(task='test', workflow=wf)
+        with self.assertRaises(ValueError):
+            ComparisonRequest(task='test', workflow=self.base, repetitions=3,
+                variants=[{'label': str(i)} for i in range(3)])
+
+
+class GatewayTests(unittest.TestCase):
+    def test_https_and_shared_key_profiles(self):
+        with patch.dict(os.environ, {'AGENT_HARNESS_API_KEY': 'shared', 'AGENT_HARNESS_BASE_URL': 'https://gateway.invalid/v1',
+            'AGENT_HARNESS_MODEL_PROFILES': '{"first":{"model":"A"},"second":{"model":"B","json_mode":false}}'}):
+            gateway = gateway_config()
+            self.assertEqual(gateway.api_key, 'shared')
+            self.assertFalse(gateway.profiles['second']['json_mode'])
+        for url in ('http://public.invalid', 'https://user:password@host.invalid', 'https://host.invalid?key=secret'):
+            with patch.dict(os.environ, {'AGENT_HARNESS_BASE_URL': url}), self.assertRaises(ValueError):
+                gateway_config()
+
+    def test_transport_sends_shared_key_and_honors_json_mode(self):
+        captured = []
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, maximum):
+                return json.dumps({'choices': [{'message': {'content': '{}'}, 'finish_reason': 'stop'}]}).encode()
+        class Opener:
+            def open(self, request, timeout):
+                captured.append(request)
+                return Response()
+        gateway = Gateway('https://gateway.invalid/v1', 'test-key', {})
+        with patch('urllib.request.build_opener', return_value=Opener()):
+            generate(gateway, Profile(model='A').model_dump(), [])
+            generate(gateway, Profile(model='B', json_mode=False).model_dump(), [])
+        self.assertEqual(captured[0].get_header('Authorization'), 'Bearer test-key')
+        self.assertIn('response_format', json.loads(captured[0].data))
+        self.assertNotIn('response_format', json.loads(captured[1].data))
+
+
+if __name__ == '__main__':
+    unittest.main()
