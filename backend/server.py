@@ -3,6 +3,8 @@ import os
 import hashlib
 import json
 import time
+import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,6 +20,8 @@ from .mqtt_service import mqtt_service
 from .execution_history import router as execution_history_router
 from .manual_import import router as manual_import_router
 from .offline_evaluation import router as offline_evaluation_router
+from .agent_harness.router import router as agent_harness_router
+from .agent_harness.service import harness_service
 from .planning_service import plan_natural_language
 from .local_semantic_adapter import resolve_local_semantic
 from .planner.router import planner_runtime_status, router as planner_router
@@ -42,6 +46,7 @@ PUBLIC_ASSETS = {
     "manual-import.js",
     "operation-display.js", "execution-history.js", "offline-eval-view.js", "offline-eval.css", "extraction-flow.js", "extraction-flow.css",
     "app.js", "document-intent.js", "index.html", "meta-operation.css", "mqtt-input.js",
+    "agent-harness.js", "agent-harness.css",
     "planner-controls.css", "styles.css", "voice-input.js",
 }
 PUBLIC_DATA_FILES = {
@@ -54,6 +59,12 @@ PUBLIC_DATA_FILES = {
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    repository = harness_service.repository()
+    if repository.path.exists():
+        try:
+            repository.recover()
+        except (OSError, sqlite3.Error):
+            logging.getLogger(__name__).exception('Agent harness history recovery failed; original planner remains available')
     mqtt_service.start()
     yield
     mqtt_service.stop()
@@ -65,6 +76,7 @@ app.include_router(document_intent_router)
 app.include_router(execution_history_router)
 app.include_router(manual_import_router)
 app.include_router(offline_evaluation_router)
+app.include_router(agent_harness_router)
 
 
 class AsrTimingRequest(BaseModel):

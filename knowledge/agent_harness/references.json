@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "knowledge_gaps": [
+    "已加载条目主要覆盖项目约束、术语和参数职责；尚无完整的通用仪器操作SOP批准记录。",
+    "专业方法的未确认内容不自动获批；无法核实时应报告unknown，不能声称已完成全部领域验证。"
+  ],
+  "references": [
+    {"id": "PROJECT", "path": "docs/PROJECT_RULES.md", "status": "approved", "approval_scope": "project_constraints"},
+    {"id": "GENERAL.UV_TERMS", "path": "knowledge/workflow_reference/general/uv_user_terms.md", "status": "approved", "approval_scope": "terminology_only", "scenarios": ["huajiao_madu_detection"]},
+    {"id": "DOMAIN.HUAJIAO_PRESENTATION", "path": "knowledge/workflow_reference/scenarios/huajiao_presentation.md", "status": "approved", "approval_scope": "presentation_only_not_method_approval", "scenarios": ["huajiao_madu_detection"]},
+    {"id": "DOMAIN.EXTRACTION_OWNERSHIP", "path": "knowledge/workflow_reference/scenarios/extraction_parameter_ownership.md", "status": "approved", "approval_scope": "parameter_ownership_not_method_approval", "scenarios": ["leather_fat_extraction", "soxhlet_simulation"]}
+  ]
+}

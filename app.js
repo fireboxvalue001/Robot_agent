@@ -42,6 +42,7 @@ let latestPlannerMessage = null;
 let latestPhysicalValidation = null;
 let latestReasoningTrace = null;
 let latestConditionalWorkflow = null;
+let latestConditionalInputText = null;
 let conditionalEditorDirty = false;
 let editorFeedback = null;
 let editorRevision = 0;
@@ -548,6 +549,8 @@ function receivePlannerResult(message, sourceLabel = "外部任务编排接口�
     latestPlannerMessage?.reasoning_trace || null;
   latestPhysicalValidation = null;
   latestConditionalWorkflow = latestPlannerMessage?.workflow_definition || null;
+  latestConditionalInputText = latestConditionalWorkflow
+    ? (latestPlannerMessage?.offlinePlannerInput?.original_text ?? $("intent-input").value).trim() : null;
   conditionalEditorDirty = false;
   activeExternalPlanId = null;
   workflow = [];
@@ -2578,6 +2581,14 @@ function showToast(message) {
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
+
+window.getAgentHarnessInput = () => {
+  if (!latestConditionalWorkflow || !latestReasoningTrace) throw new Error("请先生成已登记场景的条件流程。");
+  if (localPlanningInProgress) throw new Error("正在生成流程，请等待本次编排完成后再审查。");
+  if (conditionalEditorDirty) throw new Error("卡片已修改，请先重新生成完整条件流程；不会将旧图当作当前卡片提交。");
+  if (latestConditionalInputText !== $("intent-input").value.trim()) throw new Error("输入已修改，请先重新编排后再审查；尚未填完的实验参数不影响审查。");
+  return JSON.parse(JSON.stringify({task: $("intent-input").value.trim(), workflow: latestConditionalWorkflow}));
+};
 
 window.getOfflineEvaluationInput = () => {
   if (!latestPlannerMessage) throw new Error("请先生成编排结果");

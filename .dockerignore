@@ -6,6 +6,8 @@
 !data/*.json
 !knowledge/
 !knowledge/**
+!docs/
+!docs/PROJECT_RULES.md
 !schemas/
 !schemas/**
 !*.html

@@ -87,7 +87,8 @@ class DeploymentAssetTests(unittest.TestCase):
                     self.assertIn(policy, response.headers.get("Cache-Control", ""), path)
                     if path == "/":
                         html = response.read().decode("utf-8")
-                        self.assertIn("app.js?v=70", html)
+                        self.assertIn("app.js?v=72", html)
+                        self.assertIn("agent-harness.js?v=4", html)
                         self.assertIn("extraction-flow.js?v=21", html)
                         self.assertIn("extraction-flow.css?v=9", html)
             request = urllib.request.Request(
