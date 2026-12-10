@@ -2,7 +2,7 @@
   "scenario_id": "huajiao_madu_detection",
   "name": "花椒麻度检测（紫外分光光度法）",
   "knowledge_id": "autolab.planner.huajiao_madu_detection",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "review_status": "draft",
   "source": "花椒麻度检测方法.doc（原始方法）；workflow.docx（doc_agent辅助拆解，非执行授权）",
   "entry": "start",
@@ -2497,7 +2497,7 @@
       "diagram": {
         "preserve_title": true,
         "user_facing": true,
-        "subtitle": "用标准液的浓度和吸光度建立标准曲线",
+        "subtitle": "测量不同浓度标准液的吸光度，绘制标准曲线并得到回归方程\n这一步建立换算依据，后续再代入样品读数计算含量",
         "pending_note": "等待对照液实测数据和检测条件确认"
       }
     },
@@ -2510,8 +2510,9 @@
       "diagram": {
         "preserve_title": true,
         "user_facing": true,
-        "subtitle": "{{preheat_c}}℃水浴至清澈透明，搅拌均匀后按本次目标质量取样",
-        "pending_note": "等待加热和搅拌状态反馈"
+        "subtitle": "将原样在{{preheat_c}}℃水浴中加热至清澈透明\n搅拌均匀后，按目标质量{{sample_target_g}}g取样，放入100mL锥形瓶",
+        "pending_note": "等待加热和搅拌状态反馈",
+        "subtitle_without_parameters": "将原样在{{preheat_c}}℃水浴中加热至清澈透明\n搅拌均匀后取样，放入100mL锥形瓶；目标取样质量待填写"
       }
     },
     {
@@ -2536,9 +2537,9 @@
       "diagram": {
         "preserve_title": true,
         "user_facing": true,
-        "subtitle": "加入{{methanol_ml}}mL甲醇，在{{extract_c}}℃搅拌20分钟\n冷却至室温后，补加甲醇至{{primary_ml}}mL",
+        "subtitle": "向装有样品的100mL锥形瓶加入{{methanol_ml}}mL甲醇，加塞密封\n在{{extract_c}}℃水浴中用磁力搅拌器及搅拌棒搅拌20分钟\n停止加热和搅拌，静置冷却至室温，再用甲醇定容至{{primary_ml}}mL",
         "pending_note": "等待控温、搅拌反馈及首次补足体积的方法确认",
-        "subtitle_without_parameters": "按本次确认量加入甲醇，在40℃搅拌20分钟\n冷却至室温后，补加甲醇至100mL"
+        "subtitle_without_parameters": "向装有样品的100mL锥形瓶加入甲醇，加塞密封；加液量待填写\n在{{extract_c}}℃水浴中用磁力搅拌器及搅拌棒搅拌20分钟\n停止加热和搅拌，静置冷却至室温，再用甲醇定容至{{primary_ml}}mL"
       }
     },
     {
@@ -2550,7 +2551,7 @@
       "diagram": {
         "preserve_title": true,
         "user_facing": true,
-        "subtitle": "弃去最先流出的{{discard_ml}}mL滤液\n取后续{{aliquot_ml}}mL滤液，补加甲醇至{{secondary_ml}}mL",
+        "subtitle": "用滤纸过滤提取液，弃去最先流出的{{discard_ml}}mL滤液\n用移液管移取后续{{aliquot_ml}}mL滤液至100mL容量瓶，用甲醇定容至{{secondary_ml}}mL",
         "pending_note": "等待过滤接液和移液操作就绪"
       }
     },
@@ -2575,7 +2576,7 @@
       "control": false,
       "diagram": {
         "shape": "condition",
-        "subtitle": "吸光度{{abs_min}}～{{abs_max}}且读数有效：计算含量",
+        "subtitle": "样品吸光度在{{abs_min}}～{{abs_max}}且读数有效，才进入含量计算\n代入前面标准液建立的回归方程，并结合实际样品质量与确认的换算方法计算",
         "next_label": "是",
         "preserve_title": true,
         "user_facing": true,

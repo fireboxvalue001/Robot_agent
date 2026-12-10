@@ -143,21 +143,21 @@ def build():
         'P02': ('配制已知浓度的对照液，准备空白对照',
                 '标准液用于浓度对照；空白对照不加样品', '等待对照液配方和空白处理方法确认'),
         'P03': ('测量对照液，建立浓度换算关系',
-                '用标准液的浓度和吸光度建立标准曲线', '等待对照液实测数据和检测条件确认'),
+                '测量不同浓度标准液的吸光度，绘制标准曲线并得到回归方程\n这一步建立换算依据，后续再代入样品读数计算含量', '等待对照液实测数据和检测条件确认'),
         'P04': ('加热并搅拌均匀后取样',
-                '{{preheat_c}}℃水浴至清澈透明，搅拌均匀后按本次目标质量取样', '等待加热和搅拌状态反馈'),
+                '将原样在{{preheat_c}}℃水浴中加热至清澈透明\n搅拌均匀后，按目标质量{{sample_target_g}}g取样，放入100mL锥形瓶', '等待加热和搅拌状态反馈'),
         'P05': ('称量并记录实际样品质量',
                 '加样后总质量减去空瓶质量，得到实际取样质量', '等待称量设备反馈'),
         'P06': ('加入甲醇提取，冷却后补足体积',
-                '加入{{methanol_ml}}mL甲醇，在{{extract_c}}℃搅拌20分钟\n冷却至室温后，补加甲醇至{{primary_ml}}mL',
+                '向装有样品的100mL锥形瓶加入{{methanol_ml}}mL甲醇，加塞密封\n在{{extract_c}}℃水浴中用磁力搅拌器及搅拌棒搅拌20分钟\n停止加热和搅拌，静置冷却至室温，再用甲醇定容至{{primary_ml}}mL',
                 '等待控温、搅拌反馈及首次补足体积的方法确认'),
         'P07': ('过滤提取液，取少量滤液稀释',
-                '弃去最先流出的{{discard_ml}}mL滤液\n取后续{{aliquot_ml}}mL滤液，补加甲醇至{{secondary_ml}}mL',
+                '用滤纸过滤提取液，弃去最先流出的{{discard_ml}}mL滤液\n用移液管移取后续{{aliquot_ml}}mL滤液至100mL容量瓶，用甲醇定容至{{secondary_ml}}mL',
                 '等待过滤接液和移液操作就绪'),
         'P08': ('用紫外分光光度计测量样品',
                 '先用空白对照设置参比，再在{{sample_nm}}nm读取样品吸光度', '等待空白处理方法和仪器测量就绪'),
         'P09': ('判断读数范围并计算麻味素含量',
-                '吸光度{{abs_min}}～{{abs_max}}且读数有效：计算含量', '等待实测读数和含量换算方法确认'),
+                '样品吸光度在{{abs_min}}～{{abs_max}}且读数有效，才进入含量计算\n代入前面标准液建立的回归方程，并结合实际样品质量与确认的换算方法计算', '等待实测读数和含量换算方法确认'),
     }
     stage_map = {
         'prepare': 'P01', 'sample_blank': 'P02', 'standard_preparation': 'P02',
@@ -186,8 +186,10 @@ def build():
                            'document_step_id': phase, 'control': False,
                            'diagram': {**extra.get('diagram', {}), 'preserve_title': True,
                                        'user_facing': True, 'subtitle': subtitle, 'pending_note': pending_note}})
+            if phase == 'P04':
+                phases[-1]['diagram']['subtitle_without_parameters'] = '将原样在{{preheat_c}}℃水浴中加热至清澈透明\n搅拌均匀后取样，放入100mL锥形瓶；目标取样质量待填写'
             if phase == 'P06':
-                phases[-1]['diagram']['subtitle_without_parameters'] = '按本次确认量加入甲醇，在40℃搅拌20分钟\n冷却至室温后，补加甲醇至100mL'
+                phases[-1]['diagram']['subtitle_without_parameters'] = '向装有样品的100mL锥形瓶加入甲醇，加塞密封；加液量待填写\n在{{extract_c}}℃水浴中用磁力搅拌器及搅拌棒搅拌20分钟\n停止加热和搅拌，静置冷却至室温，再用甲醇定容至{{primary_ml}}mL'
         else:
             phases.append({'id': phase, 'label': label, 'control': control, **extra,
                            'diagram': {'user_facing': True, 'preserve_title': True,
@@ -361,7 +363,7 @@ def build():
     call('stop_stirrer', 'magnetic_stirrer.meta.stop', '异常时请求停止磁力搅拌', on_error='review', on_timeout='review')
     call('stop_bath', 'water_bath.meta.stop', '异常时请求停止水浴加热', on_error='review', on_timeout='review')
     node('review', '停止下发，保留记录并人工复核', 'end')
-    config = {'scenario_id': SID, 'name': NAME, 'knowledge_id': 'autolab.planner.' + SID, 'version': '0.4.1',
+    config = {'scenario_id': SID, 'name': NAME, 'knowledge_id': 'autolab.planner.' + SID, 'version': '0.4.2',
               'review_status': 'draft', 'source': SOURCE, 'entry': 'start', 'parameters': specs, 'nodes': nodes, 'phases': phases,
               'resource_file': 'data/huajiao-resources.json', 'external_modules': modules,
               'scope': '仅本次提供方法的完整花椒麻度检测编排草案。标准液配方、标准测量记录、处理甲醇空白、首次定容器具、含量换算方法和结果单位未由原文明确，必须分别补充并等待实际记录。不将约0.1g或约50mL当作实测值，不将样品254nm自动赋给标准液；不自动启用y=(x-0.0017)/(0.022m)，不自动调整超范围样品。外部制备、标准测量、装载比色皿等只登记等待接口，非已自动实现。',

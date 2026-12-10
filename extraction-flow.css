@@ -21,6 +21,11 @@
 .extraction-chart svg { width:100%; min-width:620px; display:block; }
 .extraction-chart text { fill:#c4cfe2; text-anchor:middle; font-size:12px; font-family:system-ui,sans-serif; stroke:none; }
 .extraction-chart .extraction-svg-title { font-size:15px; fill:#f0edf8; font-weight:700; }
+.diagram-export-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:#101827; color:#c4cfe2; }
+.diagram-export-tools .button { background:#294567; color:#f1f5fc; border:1px solid #799ac4; padding:6px 10px; font-size:12px; cursor:pointer; }
+.diagram-export-tools .button:disabled { opacity:0.6; cursor:wait; }
+.diagram-export-tools .button:focus-visible { outline:2px solid #ffd079; outline-offset:2px; }
+.diagram-export-tools [role="status"] { font-size:12px; overflow-wrap:anywhere; }
 .clarification-checklist { margin-top:16px; padding-top:16px; border-top:1px solid #41516a; }
 .clarification-checklist[hidden] { display:none; }
 .clarification-checklist-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; color:#edf2fc; }
