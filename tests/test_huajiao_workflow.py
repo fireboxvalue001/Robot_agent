@@ -200,7 +200,12 @@ class HuajiaoWorkflowTests(unittest.TestCase):
         phases = {p['id']: p for p in wf['phases']}
         self.assertIn('搅拌均匀', phases['P04']['label'])
         self.assertIn('均质', phases['P04']['document_label'])
-        self.assertIn('补加甲醇', phases['P06']['diagram']['subtitle'])
+        self.assertIn('静置冷却至室温', phases['P06']['diagram']['subtitle'])
+        self.assertIn('100mL锥形瓶', phases['P04']['diagram']['subtitle'])
+        self.assertIn('{{sample_target_g}}', phases['P04']['diagram']['subtitle'])
+        self.assertIn('{{methanol_ml}}', phases['P06']['diagram']['subtitle'])
+        self.assertIn('磁力搅拌器及搅拌棒', phases['P06']['diagram']['subtitle'])
+        self.assertIn('加塞密封', phases['P06']['diagram']['subtitle'])
         self.assertEqual(phases['P09']['diagram']['shape'], 'condition')
         with (ROOT / 'data/meta-operations.json').open(encoding='utf-8') as stream:
             operations = {o['id']: o for o in json.load(stream)['meta_operations']}

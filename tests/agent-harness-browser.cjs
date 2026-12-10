@@ -133,6 +133,60 @@ function modelResponse(body) {
   await page.locator(`[data-harness-history="${missingRun.run_id}"]`).click();
   await page.waitForFunction(()=>document.querySelector('.harness-capability-check')?.textContent.includes('以下操作未找到可用能力'),{},{timeout:30000});
   assert((await page.locator('.harness-capability-check').textContent()).includes(missingAction.label));
+  await page.locator('button[aria-label="关闭智能体对比"]').click();
+  const filledTask=huaTask+'；本次目标取样质量：0.23g；首次甲醇加入量：43mL';
+  const filledResponse=await fetch(base+'/api/planner/plan',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({scenario_id:'huajiao_madu_detection',text:filledTask,model_mode:'deterministic',knowledge_mode:'demo'})});
+  const filledResult=await filledResponse.json();assert.equal(filledResponse.status,200);
+  assert.equal(filledResult.workflow_definition.parameters.sample_target_g.value,0.23);
+  assert.equal(filledResult.workflow_definition.parameters.methanol_ml.value,43);
+  await page.evaluate(({result,task})=>{document.getElementById('intent-input').value=task;
+    receivePlannerResult({...result,offlinePlannerInput:{original_text:task}});},{result:filledResult,task:filledTask});
+  const mainGraph=page.locator('#reasoning-trace svg');
+  assert((await mainGraph.locator('[data-phase-id="P04"]').textContent()).includes('目标质量0.23g取样'));
+  assert((await mainGraph.locator('[data-phase-id="P06"]').textContent()).includes('加入43mL甲醇'));
+  assert.equal(await mainGraph.locator('[data-flow-jump-kind="field"]').count(),0);
+  const exportTools=mainGraph.locator('..').locator(':scope > .diagram-export-tools');
+  await exportTools.waitFor();
+  const sourceBeforeExport=await page.evaluate(()=>JSON.stringify(getAgentHarnessInput()));
+  const expectedSize=await mainGraph.evaluate(svg=>WorkflowDiagramExport.dimensions(svg.viewBox.baseVal.width,svg.viewBox.baseVal.height));
+  const pngDownload=page.waitForEvent('download');
+  await exportTools.locator('[data-diagram-export="png"]').click();
+  const pngFile=await pngDownload,pngBytes=fs.readFileSync(await pngFile.path());
+  assert(pngFile.suggestedFilename().endsWith('.png'));
+  assert.equal(pngBytes.toString('hex',0,8),'89504e470d0a1a0a');
+  assert.equal(pngBytes.readUInt32BE(16),expectedSize.width);
+  assert.equal(pngBytes.readUInt32BE(20),expectedSize.height);
+  assert(expectedSize.height>680,'export must include the whole graph, not just the scroll viewport');
+  if(process.env.DIAGRAM_EXPORT_PNG)fs.copyFileSync(await pngFile.path(),process.env.DIAGRAM_EXPORT_PNG);
+  const svgDownload=page.waitForEvent('download');
+  await exportTools.locator('[data-diagram-export="svg"]').click();
+  const svgFile=await svgDownload,vector=fs.readFileSync(await svgFile.path(),'utf8');
+  assert(vector.includes('P09'));
+  assert(vector.includes('0.23g'));
+  assert(vector.includes('43mL'));
+  assert(vector.includes('url(#extraction-arrow)'));
+  assert(vector.includes('font-family:'));
+  assert(!vector.includes('href='),'image export must not retain interactive links');
+  assert.equal(await page.evaluate(()=>JSON.stringify(getAgentHarnessInput())),sourceBeforeExport);
+  const overflow=await mainGraph.evaluate(svg=>[...svg.querySelectorAll('g[data-phase-id]')].flatMap(group=>{
+    const shape=group.querySelector('rect,polygon');if(!shape)return [];
+    const box=shape.getBBox();return [...group.querySelectorAll('text')].filter(text=>{
+      const b=text.getBBox();return b.x<box.x-1||b.x+b.width>box.x+box.width+1||b.y<box.y-1||b.y+b.height>box.y+box.height+1;
+    }).map(text=>({phase:group.dataset.phaseId,text:text.textContent}));
+  }));
+  assert.deepEqual(overflow,[],'expanded descriptions must fit inside their step shapes');
+  if(process.env.HUAJIAO_DETAIL_SCREENSHOT)await mainGraph.screenshot({path:process.env.HUAJIAO_DETAIL_SCREENSHOT});
+  await page.locator('#agent-harness-open').click();await page.locator('#harness-start').click();
+  await page.waitForFunction(()=>document.getElementById('harness-result').textContent.includes('0.23g')&&
+    document.getElementById('harness-status').textContent.includes('已完成'),{},{timeout:30000});
+  const reviewed=page.locator('#agent-harness .harness-graphs section').nth(1);
+  assert((await reviewed.locator('[data-phase-id="P04"]').textContent()).includes('目标质量0.23g取样'));
+  assert((await reviewed.locator('[data-phase-id="P06"]').textContent()).includes('加入43mL甲醇'));
+  assert((await reviewed.locator('[data-phase-id="P06"]').textContent()).includes('静置冷却至室温'));
+  assert.equal(await reviewed.locator('[data-flow-jump-kind="field"]').count(),0);
+  assert.equal(await page.locator('#agent-harness [data-diagram-export]').count(),0);
+  assert.equal(await page.locator('#agent-planning-dialog [data-diagram-export]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('Real HTTP + browser passed: no rule fallback while pending or failed, finite choices, model groups, parameter navigation and independent visualization.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{

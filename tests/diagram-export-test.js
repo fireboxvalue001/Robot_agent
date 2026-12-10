@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const context=vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../diagram-export.js'),'utf8'),context);
+const api=context.WorkflowDiagramExport;
+const code=fs.readFileSync(path.join(__dirname,'../diagram-export.js'),'utf8');
+assert(code.includes("const selector = '#reasoning-trace .extraction-chart,#reasoning-trace .cot-diagram'"));
+assert.equal(api.filename('花椒/检测:流程图','png'),'花椒_检测_流程图.png');
+assert.equal(api.filename('','svg'),'实验流程图.svg');
+assert.equal(api.filename('流程图.  ','svg'),'流程图.svg');
+const normal=api.dimensions(910,5000);
+assert.equal(normal.width,1820);assert.equal(normal.height,10000);
+const long=api.dimensions(910,15000);
+assert(long.height<=16384);assert(long.width>=910);
+assert(Math.abs(long.width/long.height-910/15000)<0.001);
+for(const values of [[0,10],[-1,10],[10,NaN],[910,20000],[10,10,0.5]]) assert.throws(()=>api.dimensions(...values));
+assert.equal(typeof api.create,'function');assert.equal(typeof api.download,'function');
+console.log('Diagram export: full-image dimensions, canvas bounds, filenames and public API passed.');

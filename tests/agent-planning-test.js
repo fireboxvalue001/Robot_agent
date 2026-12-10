@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const root=path.resolve(__dirname,'..'),ctx=vm.createContext({document:{querySelector:()=>null}});
+vm.runInContext(fs.readFileSync(path.join(root,'agent-planning.js'),'utf8'),ctx);
+assert.equal(ctx.CandidatePlanningView.escape('<script>'),'&lt;script&gt;');
+assert.equal(ctx.CandidatePlanningView.label('logical_candidate'),'已形成逻辑候选');
+assert.equal(ctx.CandidatePlanningView.stageError({status:'completed',output:{},error:'旧错误'}),'');
+assert.equal(ctx.CandidatePlanningView.stageError({status:'failed',output:null,error:'当前失败'}),'当前失败');
+assert.equal(ctx.CandidatePlanningView.stageError({status:'failed',output:{},error:'内部异常'}),'内部异常');
+assert.equal(ctx.CandidatePlanningView.label('review_incomplete'),'审查依据不足，候选图仍可查看');
+const source=fs.readFileSync(path.join(root,'agent-planning.js'),'utf8');
+assert(source.includes("document.querySelector('.result-panel')"));
+assert(!source.includes("document.querySelector('.flow-panel"));
+assert(!source.includes('receivePlannerResult('));
+assert(!source.includes('/api/planner/plan'));
+assert(!source.includes('mqtt'));
+console.log('Independent planning pane: C4-only append, escaping and no live-plan writeback passed.');

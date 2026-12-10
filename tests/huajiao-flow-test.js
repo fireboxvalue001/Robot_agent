@@ -32,7 +32,7 @@ const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>'));
 for (const forbidden of ['能力调用','项检查','定义已匹配','流程控制节点','待补信息见阶段详情','使用能力：','均质','示例量取样']) {
   assert(!svg.includes(forbidden), `Main diagram must not include ${forbidden}`);
 }
-for (const text of ['搅拌均匀后取样','补加甲醇至100mL','最先流出的25mL','待填写：本次目标取样质量',
+for (const text of ['搅拌均匀后取样','定容至100mL','最先流出的25mL','待填写：本次目标取样质量',
   '停止计算，由人员确认取样和复测方法']) assert(svg.includes(text), text);
 assert(!svg.includes('待确认mL'));
 assert(svg.includes('class="flow-requirement flow-requirement-field"'));
@@ -81,6 +81,25 @@ const staged = {...definition, parameters:stagedParams, clarifications:[], pendi
 const stagedHtml = ctx.renderConfiguredWorkflow(staged);
 const stagedSvg = stagedHtml.slice(stagedHtml.indexOf('<svg'), stagedHtml.indexOf('</svg>'));
 assert(stagedSvg.includes('加入50mL甲醇'));
+const phaseText = (diagram,id) => diagram.match(new RegExp(`<g data-phase-id="${id}">([\\s\\S]*?)</g>`))[1].replace(/<[^>]*>/g,'');
+assert(phaseText(stagedSvg,'P04').includes('目标质量0.1g取样'));
+for(const text of ['100mL锥形瓶','加塞密封','磁力搅拌器及搅拌棒','静置冷却至室温']) {
+  assert(phaseText(stagedSvg,'P06').includes(text),text);
+}
+assert(phaseText(stagedSvg,'P07').includes('用移液管移取后续1mL滤液至100mL容量瓶'));
+assert(phaseText(stagedSvg,'P03').includes('后续再代入样品读数计算含量'));
+const partial = {...definition,parameters:{...params,sample_target_g:{value:0.23}},
+  clarifications:definition.clarifications.filter(f=>f.field!=='sample_target_g')};
+const partialDiagram = ctx.renderConfiguredWorkflow(partial);
+assert(phaseText(partialDiagram,'P04').includes('目标质量0.23g取样'));
+assert(!phaseText(partialDiagram,'P04').includes('待填写'));
+assert(phaseText(partialDiagram,'P06').includes('静置冷却至室温'));
+assert(partialDiagram.includes('data-flow-jump-field="methanol_ml"'));
+const custom = {...staged,parameters:{...stagedParams,sample_target_g:{value:0.23},methanol_ml:{value:43}}};
+const customDiagram = ctx.renderConfiguredWorkflow(custom);
+assert(phaseText(customDiagram,'P04').includes('目标质量0.23g取样'));
+assert(phaseText(customDiagram,'P06').includes('加入43mL甲醇'));
+assert(!phaseText(customDiagram,'P06').includes('加液量待填写'));
 assert(!stagedSvg.includes('待填写：'));
 assert(!stagedSvg.includes('data-flow-jump-kind="field"'));
 assert(!stagedSvg.includes('data-flow-jump-kind="external"'));

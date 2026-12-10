@@ -1,0 +1,17 @@
+#agent-planning-test{margin-top:18px;padding:12px;border:1px solid #51638b;border-radius:8px;background:#152036}
+#agent-planning-test h3{margin:0 0 7px;font-size:14px}#agent-planning-test p{font-size:12px;color:#bdcbe3;margin:7px 0}
+#agent-planning-test .button,#agent-planning-dialog .button{background:#345e92;color:#fff;border:1px solid #88abd6;cursor:pointer}
+#agent-planning-dialog{width:min(1600px,96vw);max-width:96vw;max-height:92vh;padding:20px;border:1px solid #8b79ba;border-radius:10px;background:#111927;color:#e8edf5}
+#agent-planning-dialog::backdrop{background:#0009}#agent-planning-dialog header{display:flex;justify-content:space-between;gap:18px}
+#agent-planning-dialog h2{margin:0}#agent-planning-dialog h3{font-size:15px}#agent-planning-dialog p{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+#agent-planning-dialog .planning-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+#agent-planning-dialog select{display:block;width:100%;padding:8px;background:#0b1320;color:#e8edf5;border:1px solid #617493;border-radius:5px;margin-top:6px}
+#agent-planning-dialog .planning-actions{display:flex;flex-wrap:wrap;gap:10px}#agent-planning-dialog .button:disabled{opacity:.5;cursor:not-allowed}
+#agent-planning-dialog .planning-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#agent-planning-dialog section{min-width:0;border:1px solid #40516e;border-radius:8px;padding:12px;margin-top:14px}
+#agent-planning-dialog pre{max-height:330px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#agent-planning-dialog .planning-warning{color:#f1ce78}#agent-planning-dialog .planning-error{color:#ff9daa}
+#agent-planning-dialog .planning-candidate{margin:7px 5px 7px 0}#agent-planning-dialog .planning-candidate[aria-pressed=true]{background:#7052a4}
+#agent-planning-dialog .planning-graph-wide{overflow:auto}#agent-planning-dialog .planning-graph-wide>.extraction-workflow{min-width:900px}
+#agent-planning-dialog [aria-disabled=true]{pointer-events:none}
+@media(max-width:900px){#agent-planning-dialog .planning-compare{grid-template-columns:1fr}}
