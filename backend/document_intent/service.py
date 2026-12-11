@@ -3,22 +3,21 @@ from __future__ import annotations
 import io
 import importlib.util
 import json
-import os
 import re
 import time
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from ..llm_config import ConfigurationError, default_profile, get_connection
+from ..llm_transport import chat
+
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = PROJECT_DIR / "schemas" / "document-intent.schema.json"
 CAPABILITY_PATH = PROJECT_DIR / "knowledge" / "document_intent" / "vd10_capability.json"
-DEFAULT_DASHSCOPE_URL = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
 
 SYSTEM_PROMPT = """你是实验室检测委托单的前置意图理解模块。只输出一个JSON对象，不输出解释或Markdown。
 本层只提取文档明确表达的样品、检测项目、标准、报告要求、约束和待确认项，不生成元操作、实验步骤、机械臂动作或检测结果。
@@ -56,36 +55,18 @@ def runtime_status() -> dict:
     }
 
 
-def _provider_settings(*, require_key: bool = True) -> dict:
-    document_key = os.getenv("DOCUMENT_INTENT_API_KEY", "").strip()
-    dashscope_key = os.getenv("DASHSCOPE_API_KEY", "").strip()
-    deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
-    if document_key:
-        provider = "document_intent_override"
-        api_key = document_key
-        base_url = os.getenv("DOCUMENT_INTENT_BASE_URL") or DEFAULT_DASHSCOPE_URL
-        model = os.getenv("DOCUMENT_INTENT_MODEL") or "qwen3.7-plus"
-    elif dashscope_key:
-        provider = "dashscope_token_plan"
-        api_key = dashscope_key
-        base_url = os.getenv("DASHSCOPE_BASE_URL") or DEFAULT_DASHSCOPE_URL
-        model = os.getenv("DOCUMENT_INTENT_MODEL") or "qwen3.7-plus"
-    else:
-        provider = "deepseek"
-        api_key = deepseek_key
-        base_url = os.getenv("DEEPSEEK_BASE_URL") or "https://api.deepseek.com"
-        model = os.getenv("DOCUMENT_INTENT_MODEL") or os.getenv("DEEPSEEK_MODEL") or "deepseek-chat"
-    if require_key and not api_key:
-        raise DocumentIntentConfigurationError(
-            "Document intent API key is not configured. Set DOCUMENT_INTENT_API_KEY, "
-            "DASHSCOPE_API_KEY, or DEEPSEEK_API_KEY in backend/.env."
-        )
+def _provider_settings(*, require_key: bool = True, connection=None) -> dict:
+    try:
+        config = connection or get_connection()
+    except ConfigurationError as exc:
+        if require_key:
+            raise DocumentIntentConfigurationError(str(exc)) from None
+        return {'configured': False, 'provider': 'unified', 'api_key': '', 'base_url': '', 'model': ''}
+    if require_key and not config.api_key:
+        raise DocumentIntentConfigurationError('尚未配置统一API-Key，请打开页面顶部的API配置。')
     return {
-        "configured": bool(api_key),
-        "provider": provider,
-        "api_key": api_key,
-        "base_url": base_url.rstrip("/"),
-        "model": model,
+        "configured": bool(config.api_key), "provider": 'unified',
+        "api_key": config.api_key, "base_url": config.base_url, "model": config.default_model,
     }
 
 
@@ -275,10 +256,13 @@ def normalize_intent(raw: dict[str, Any], source_name: str) -> dict:
 
 
 def _call_model(text: str, source_name: str) -> tuple[dict, dict]:
-    provider = _provider_settings()
+    try:
+        config = get_connection()
+    except ConfigurationError as exc:
+        raise DocumentIntentConfigurationError(str(exc)) from None
+    provider = _provider_settings(connection=config)
     capability = _load_json(CAPABILITY_PATH)
     body = {
-        "model": provider["model"],
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps({
@@ -287,31 +271,12 @@ def _call_model(text: str, source_name: str) -> tuple[dict, dict]:
                 "available_capabilities": capability,
             }, ensure_ascii=False)},
         ],
-        "temperature": 0,
-        "max_tokens": 3000,
-        "stream": False,
-        "response_format": {"type": "json_object"},
     }
-    request = urllib.request.Request(
-        provider["base_url"] + "/chat/completions",
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {provider['api_key']}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(
-            request,
-            timeout=float(os.getenv("DOCUMENT_INTENT_TIMEOUT_SECONDS", "120")),
-        ) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raise DocumentIntentError(f"Document intent API returned HTTP {exc.code}.") from exc
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise DocumentIntentError(f"Document intent API request failed: {type(exc).__name__}") from exc
+        payload = chat(config, default_profile(config, 3000), body['messages'])
+    except ConfigurationError as exc:
+        raise DocumentIntentError(str(exc)) from None
     try:
         content = payload["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
@@ -319,6 +284,8 @@ def _call_model(text: str, source_name: str) -> tuple[dict, dict]:
     return _parse_model_json(content), {
         "provider": provider["provider"],
         "model": payload.get("model", provider["model"]),
+        "connection_revision": config.revision,
+        "connection_name": config.name,
         "request_id": payload.get("id"),
         "usage": payload.get("usage"),
         "elapsed_seconds": round(time.perf_counter() - started, 3),

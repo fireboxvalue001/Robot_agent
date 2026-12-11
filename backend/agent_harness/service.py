@@ -67,7 +67,7 @@ class HarnessService:
     def prepare(self, request, context=None, gateway=None, label=None):
         gateway = gateway or self.config_loader()
         if not gateway.api_key:
-            raise ValueError('未配置共享模型API-Key，请配置AGENT_HARNESS_API_KEY或原DEEPSEEK_API_KEY')
+            raise ValueError('未配置统一模型API-Key，请打开页面顶部的统一API配置。')
         selected = request.models.model_dump()
         if not set(selected.values()) <= gateway.profiles.keys():
             raise ValueError('模型配置未登记，请从服务端模型列表选择')
@@ -76,6 +76,7 @@ class HarnessService:
         snapshot = {'context': copy.deepcopy(context), 'context_sha256': digest(context),
                     'models': selected, 'profiles': profiles, 'disabled_agents': request.disabled_agents,
                     'gateway': gateway.base_url, 'label': label or '单次审查'}
+        snapshot['connection'] = {'revision': gateway.revision, 'name': gateway.name}
         result = {'stages': {}, 'conclusion': 'unknown', 'execution_allowed': False,
                   'capability_check': capability_report(context),
                   'notice': '只检查操作是否已登记及知识库中的流程逻辑；不核验设备和外部接口，不修改原流程，也不授予执行权限。'}

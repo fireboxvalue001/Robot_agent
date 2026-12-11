@@ -383,13 +383,13 @@ class AgentHarnessTests(unittest.TestCase):
 
 class GatewayTests(unittest.TestCase):
     def test_https_and_shared_key_profiles(self):
-        with patch.dict(os.environ, {'AGENT_HARNESS_API_KEY': 'shared', 'AGENT_HARNESS_BASE_URL': 'https://gateway.invalid/v1',
+        with patch.dict(os.environ, {'DEEPSEEK_API_KEY': '', 'AGENT_HARNESS_API_KEY': 'shared', 'AGENT_HARNESS_BASE_URL': 'https://gateway.invalid/v1',
             'AGENT_HARNESS_MODEL_PROFILES': '{"first":{"model":"A"},"second":{"model":"B","json_mode":false}}'}):
             gateway = gateway_config()
-            self.assertEqual(gateway.api_key, 'shared')
+            self.assertTrue(gateway.api_key == 'shared', 'gateway must use the isolated test credential')
             self.assertFalse(gateway.profiles['second']['json_mode'])
         for url in ('http://public.invalid', 'https://user:password@host.invalid', 'https://host.invalid?key=secret'):
-            with patch.dict(os.environ, {'AGENT_HARNESS_BASE_URL': url}), self.assertRaises(ValueError):
+            with patch.dict(os.environ, {'DEEPSEEK_API_KEY': '', 'AGENT_HARNESS_API_KEY': 'shared', 'AGENT_HARNESS_BASE_URL': url}), self.assertRaises(ValueError):
                 gateway_config()
 
     def test_transport_sends_shared_key_and_honors_json_mode(self):

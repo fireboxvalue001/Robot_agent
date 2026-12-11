@@ -1,0 +1,18 @@
+.api-config-button { background:#29476d; color:#f4f7fc; border:1px solid #83a6d5; border-radius:6px; padding:8px 12px; cursor:pointer; font:inherit; }
+.top-status > .api-config-button { margin-left:16px; font-size:13px; }
+.api-config-button:disabled { opacity:.55; cursor:wait; }
+.api-config-button:focus-visible { outline:2px solid #ffd079; outline-offset:3px; }
+#api-config-dialog { width:min(760px,94vw); max-height:90vh; overflow:auto; padding:22px; border:1px solid #52688c; border-radius:10px; background:#111b2b; color:#e8edf5; }
+#api-config-dialog::backdrop { background:#000a; }
+#api-config-dialog header { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+#api-config-dialog h2 { margin:0; font-size:20px; }
+#api-config-dialog p,#api-config-dialog small { color:#bbcade; line-height:1.7; }
+#api-config-dialog label { display:flex; flex-direction:column; gap:6px; margin:14px 0; font-size:14px; }
+#api-config-dialog input:not([type=checkbox]),#api-config-dialog textarea,#api-config-dialog select { width:100%; box-sizing:border-box; background:#090f1a; color:#f4f7fc; border:1px solid #6984aa; border-radius:5px; padding:9px; font:inherit; }
+#api-config-dialog [hidden] { display:none !important; }
+#api-config-dialog details { margin:16px 0; padding:10px; border:1px solid #415878; border-radius:6px; }
+#api-config-dialog summary { cursor:pointer; }
+#api-config-dialog .api-config-check { display:flex; flex-direction:row; align-items:center; }
+.api-config-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.api-config-actions { display:flex; flex-wrap:wrap; gap:12px; }
+#api-config-status { padding:10px; border-left:3px solid #e7b65d; background:#243149; overflow-wrap:anywhere; }

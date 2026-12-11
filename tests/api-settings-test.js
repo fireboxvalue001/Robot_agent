@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const code=fs.readFileSync(path.join(__dirname,'../api-settings.js'),'utf8');
+vm.runInNewContext(code,{document:{querySelector:()=>null}});
+assert(code.includes("document.querySelector('.top-status')"));
+assert(code.includes('统一API配置'));
+assert(/id="api-config-key" type="text" autocomplete="off"/.test(code));
+assert(!/id="api-config-key" type="password"/.test(code));
+assert(code.includes('spellcheck="false"'));
+assert(code.includes('X-LLM-Config-Request'));
+assert(!code.includes('localStorage'));
+assert(!code.includes('sessionStorage'));
+assert(!code.includes('receivePlannerResult('));
+assert(!code.includes('/api/planner/plan'));
+assert(code.includes("$('key').value=''"));
+assert(code.includes("$('admin').value=''"));
+console.log('API settings: isolated top-bar entry, plain-text Key input, no browser storage or workflow mutation passed.');
