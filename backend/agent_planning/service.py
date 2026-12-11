@@ -51,6 +51,7 @@ class PlanningService:
         profiles = {role: copy.deepcopy(gateway.profiles[name]) for role, name in names.items()}
         snapshot = {'context': context, 'context_sha256': digest(context), 'models': names,
                     'profiles': profiles, 'disabled_agents': request.disabled_agents, 'gateway': gateway.base_url}
+        snapshot['connection'] = {'revision': gateway.revision, 'name': gateway.name}
         item = run_item(snapshot, {'stages': {}, 'candidates': [], 'selected': None, 'presentation': None,
                                   'conclusion': 'unknown', 'execution_allowed': False})
         return item, (item['id'], context, profiles, tuple(request.disabled_agents), gateway)

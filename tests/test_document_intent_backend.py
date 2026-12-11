@@ -126,7 +126,7 @@ class DocumentIntentTests(unittest.TestCase):
         }, clear=False):
             settings = _provider_settings()
 
-        self.assertEqual(settings["provider"], "deepseek")
+        self.assertEqual(settings["provider"], "unified")
         self.assertEqual(settings["model"], "deepseek-chat")
         self.assertEqual(settings["base_url"], "https://api.deepseek.com")
 

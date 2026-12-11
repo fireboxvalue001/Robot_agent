@@ -23,6 +23,8 @@ from .offline_evaluation import router as offline_evaluation_router
 from .agent_harness.router import router as agent_harness_router
 from .agent_harness.service import harness_service
 from .agent_planning.router import router as agent_planning_router
+from .llm_config import RequestConnectionMiddleware
+from .llm_config_router import router as llm_config_router
 from .planning_service import plan_natural_language
 from .local_semantic_adapter import resolve_local_semantic
 from .planner.router import planner_runtime_status, router as planner_router
@@ -50,6 +52,7 @@ PUBLIC_ASSETS = {
     "agent-harness.js", "agent-harness.css",
     "agent-planning.js", "agent-planning.css",
     "diagram-export.js",
+    "api-settings.js", "api-settings.css",
     "planner-controls.css", "styles.css", "voice-input.js",
 }
 PUBLIC_DATA_FILES = {
@@ -74,6 +77,8 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(title="VD10 Visual Workflow with ASR and MQTT", version="0.3.0", lifespan=lifespan)
+app.add_middleware(RequestConnectionMiddleware)
+app.include_router(llm_config_router)
 app.include_router(planner_router)
 app.include_router(document_intent_router)
 app.include_router(execution_history_router)

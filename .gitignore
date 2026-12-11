@@ -10,6 +10,7 @@ __pycache__/
 data/mqtt_history/*.jsonl
 data/execution_history/
 data/agent_harness/
+data/llm_config/
 *.pyc
 *.pyo
 *.log
