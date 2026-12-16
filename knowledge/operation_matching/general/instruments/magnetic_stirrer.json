@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"magnetic_stirrer.1","verbs":["搅拌","搅拌均匀"],"pattern":"磁力","operations":["magnetic_stirrer.meta.start"],"purpose":"启动磁力搅拌"},
+    {"id":"magnetic_stirrer.2","verbs":["停止搅拌"],"pattern":"磁力","operations":["magnetic_stirrer.meta.stop"],"purpose":"停止磁力搅拌"}
+  ]
+}

@@ -1,0 +1,24 @@
+#workflow-docs {
+  width:min(880px,94vw); max-height:88vh; background:#101927; color:#edf3ff;
+  border:1px solid #47617c; border-radius:14px; padding:24px; line-height:1.6;
+  overflow-wrap:anywhere;
+}
+#workflow-docs::backdrop {background:#030812ba}
+#workflow-docs header {display:flex;align-items:center;justify-content:space-between;font-size:20px}
+#workflow-docs label:not([hidden]) {display:block;color:#c6d6ef;margin:12px 0}
+#workflow-docs :is(input:not([type=checkbox]),select,textarea) {
+  display:block;width:100%;background:#09121e;color:white;padding:10px;border:1px solid #4c6480;
+  border-radius:6px;margin-top:5px;font:inherit
+}
+#workflow-docs button {background:#2459aa;color:white;border:1px solid #5788c8;border-radius:7px;
+  padding:8px 14px;cursor:pointer;margin:4px}
+#workflow-docs[aria-busy] :is(form,section) {pointer-events:none;opacity:.65}
+#workflow-docs details {padding:10px;border-bottom:1px solid #34435b}
+#workflow-docs summary {cursor:pointer;color:#c6dfff}
+#workflow-docs [role=status],#workflow-docs h3 {color:#ffd483}
+#workflow-docs article {border:1px solid #3c6179;border-radius:8px;margin:8px 0}
+#workflow-docs article button {float:right;font-size:12px}
+#workflow-docs p {font-size:14px;color:#cbdbed}
+#workflow-docs .pending-operations {color:#ffd483}
+#workflow-docs .matched-operations {color:#79dfb4}
+#workflow-docs .remove-version {background:transparent;color:#ffa5a5;border-color:#985656}

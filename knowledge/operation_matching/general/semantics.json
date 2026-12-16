@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "status": "approved",
+  "source": "既有匹配规则及用户 P06.03 水浴搅拌示例",
+  "approval": "用户要求区分封闭外观检查、水浴温度和搅拌时间，仅作编排",
+  "rules": [
+    {"id":"semantics.7","verb":"旋紧","operation":"robot.meta.tighten_cap"},
+    {"id":"semantics.8","verb":"加塞","operation":"robot.meta.insert_tip_or_stopper"},
+    {"id":"semantics.14","verb":"过滤","operation":"robot.meta.filter_sample"},
+    {"id":"semantics.15","pattern":"(?:核对|核验|检查)[^，；。]*通风","verb":"核对通风","operation":"lab.meta.verify_ventilation"},
+    {"id":"semantics.16","pattern":"建立标准曲线","verb":"建立标准曲线","operation":"uv_spectrophotometer.meta.fit_standard_curve"},
+    {"id":"semantics.17","pattern":"反算[^，。；]*浓度","verb":"反算浓度","operation":"uv_spectrophotometer.meta.calculate_concentration"},
+    {"id":"semantics.18","pattern":"波长设置为|设置(?:检测|测量)?波长","verb":"设置波长","operation":"uv_spectrophotometer.meta.set_wavelength"},
+    {"id":"semantics.19","pattern":"设置[^，；。]*空白参比","verb":"设置空白参比","operation":"uv_spectrophotometer.meta.set_blank"},
+    {"id":"semantics.20","pattern":"设置容器封闭状态","verb":"设置容器封闭状态","operation":null},
+    {"id":"semantics.21","pattern":"(?:关闭|关停)水浴(?:加热)?","verb":"停止水浴","operation":"water_bath.meta.stop"},
+    {"id":"semantics.22","pattern":"\\d+(?:\\.\\d+)?\\s*(?:℃|°C)\\s*水浴条件下","verb":"水浴加热","operation":"water_bath.meta.start"},
+    {"id":"semantics.23","pattern":"停止[^，。；]{0,10}搅拌","verb":"停止搅拌","operation":"magnetic_stirrer.meta.stop"},
+    {"id":"semantics.24","pattern":"停止[^，。；]{1,12}和水浴","verb":"停止水浴","operation":"water_bath.meta.stop"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"water_bath.1","verbs":["水浴加热"],"pattern":"水浴加热","operations":["water_bath.meta.start"],"purpose":"启动水浴加热"},
+    {"id":"water_bath.2","verbs":["停止水浴"],"pattern":"停止水浴","operations":["water_bath.meta.stop"],"purpose":"停止水浴加热"},
+    {"id":"water_bath.3","verbs":["预热"],"pattern":"水浴","operations":["water_bath.meta.start"],"purpose":"启动水浴加热"},
+    {"id":"water_bath.4","verbs":["停止加热"],"pattern":"水浴","operations":["water_bath.meta.stop"],"purpose":"停止水浴加热"},
+    {"id":"water_bath.5","verbs":["加热"],"pattern":"水浴","operations":["water_bath.meta.start"],"purpose":"启动水浴加热"}
+  ]
+}

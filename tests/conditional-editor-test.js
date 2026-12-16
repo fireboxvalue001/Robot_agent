@@ -18,7 +18,9 @@ vm.runInContext(fs.readFileSync(path.join(root, "operation-display.js"), "utf8")
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/initialize\(\);\s*$/, ""), context);
 vm.runInContext("loadMetaOperationLibrary(library); renderAll = () => {}; showToast = () => {};", context);
 context.renderLibrary();
-assert.match(get("operation-library").innerHTML, /检测仪器元操作<\/span><span>58 项<\/span>/);
+const visibleInstrumentCount = library.meta_operations.filter(operation => operation.category === 'instrument' ||
+  operation.extensions?.related_instrument_ids?.length).length;
+assert(get("operation-library").innerHTML.includes(`检测仪器元操作</span><span>${visibleInstrumentCount} 项</span>`));
 get("library-search").value = "索氏抽提器";
 context.renderLibrary();
 assert.match(get("operation-library").innerHTML, /索氏抽提器<\/span><span>1 项 \+ 6 项关联/);

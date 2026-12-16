@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from backend.llm_config import (ConfigurationError, RequestConnectionMiddleware, SettingsUpdate,
+from backend.llm_config import (ConfigurationError, RequestConnectionMiddleware, SettingsUpdate, ProfileEdit,
     _crypt, config_store, get_connection, validate_url)
 from backend.llm_config_router import authorize, read_settings, save_settings
 
@@ -194,6 +194,69 @@ class UnifiedLLMConfigTests(unittest.TestCase):
                 self.assertEqual('temperature' in body,style!='openai')
                 self.assertEqual('enable_thinking' in body,style=='qwen')
                 if style=='qwen':self.assertIs(body['enable_thinking'],False)
+
+    def edit(self, **changes):
+        return ProfileEdit.model_validate(dict(profile_id='second',action='save',name='另一个服务',
+            base_url='https://second.example.com/v1',api_key='second-test-secret',
+            profile={'model':'new-model','request_style':'kimi','thinking':'disabled'},
+            expected_revision=config_store.read().revision) | changes)
+
+    def test_multiple_routes_and_frozen_agent_selection(self):
+        from backend.agent_harness.models import gateway_config, generate
+        config_store.save(self.update())
+        public=config_store.save(self.edit())
+        self.assertNotIn('second-test-secret',json.dumps(public))
+        self.assertNotIn('new-test-credential',json.dumps(public))
+        frozen=gateway_config()
+        self.assertNotIn('second-test-secret',repr(frozen))
+        self.assertEqual(frozen.profiles['alternate']['model'],'other-model')
+        config_store.save(self.edit(action='activate',api_key=''))
+        config=config_store.read()
+        self.assertEqual(config.api_key,'second-test-secret')
+        self.assertEqual(config.active_id,'second')
+        self.assertEqual(config.profiles['default']['request_style'],'kimi')
+        with patch('backend.agent_harness.models.chat',return_value={'choices':[{'message':{'content':'{}'}}]}) as chat:
+            for gateway,key in [(frozen,'second'),(frozen,'default'),(gateway_config(),'default'),(gateway_config(),'primary')]:
+                generate(gateway,copy.deepcopy(gateway.profiles[key]),[])
+            self.assertEqual([call.args[0].api_key for call in chat.call_args_list],
+                             ['second-test-secret','new-test-credential','second-test-secret','new-test-credential'])
+        with self.assertRaises(ConfigurationError):
+            config_store.save(self.edit(action='remove'))
+        config_store.save(self.edit(profile_id='primary',action='remove'))
+        self.assertNotIn('primary',config_store.read().profiles)
+
+    def test_keys_cannot_follow_a_changed_endpoint_or_new_id(self):
+        config_store.save(self.edit())
+        before=self.path.read_bytes()
+        for edit in [self.edit(api_key='',base_url='https://other.example.com'),
+                     self.edit(api_key='',profile_id='third'),
+                     self.edit(expected_revision='stale')]:
+            with self.assertRaises(ConfigurationError):
+                config_store.candidate(edit)
+            with self.assertRaises(ConfigurationError):
+                config_store.save(edit)
+        self.assertEqual(self.path.read_bytes(),before)
+
+    def test_provider_thinking_payloads(self):
+        from backend.llm_transport import chat
+        with patch('urllib.request.build_opener') as opener:
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value=b'{"choices":[{"message":{"content":"{}"}}]}'
+            for style in ['kimi','glm','deepseek','openai','qwen']:
+                for mode in ['auto','disabled','enabled']:
+                    chat(get_connection(),dict(model='m',request_style=style,thinking=mode,
+                         temperature=0.3,max_tokens=2048,json_mode=False,timeout_seconds=60),[])
+                    payload=json.loads(opener.return_value.open.call_args.args[0].data)
+                    self.assertNotIn('response_format',payload)
+                    self.assertEqual('temperature' in payload,style in ('glm','qwen') or
+                                     (style=='deepseek' and mode=='disabled'))
+                    if mode=='auto':
+                        self.assertFalse({'enable_thinking','thinking','reasoning_effort'} & payload.keys())
+                    elif style=='openai':
+                        self.assertEqual(payload['reasoning_effort'],'medium' if mode=='enabled' else 'none')
+                    elif style=='qwen':
+                        self.assertEqual(payload['enable_thinking'],mode=='enabled')
+                    else:
+                        self.assertEqual(payload['thinking'],{'type':mode})
 
     def test_private_dns_resolution_is_rejected_before_network_or_key_send(self):
         from backend.llm_transport import chat

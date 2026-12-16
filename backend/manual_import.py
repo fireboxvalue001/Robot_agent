@@ -74,6 +74,8 @@ def db():
     conn.execute("""CREATE TABLE IF NOT EXISTS manual_release_members (
         candidate_id TEXT PRIMARY KEY, release_id INTEGER NOT NULL, withdrawn_at TEXT)""")
     conn.execute("CREATE TABLE IF NOT EXISTS manual_registry_migrations (name TEXT PRIMARY KEY)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS document_operation_bindings (
+        key TEXT PRIMARY KEY, operation_id TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)""")
     if not conn.execute("SELECT 1 FROM manual_registry_migrations WHERE name='archive_withdrawn_devices'").fetchone():
         with conn:
             claimed = conn.execute("INSERT OR IGNORE INTO manual_registry_migrations VALUES ('archive_withdrawn_devices')")

@@ -142,7 +142,7 @@ globalThis.AgentHarnessView = Object.freeze({
         select.innerHTML = Object.entries(settings.profiles).map(([id,p])=>`<option value="${esc(id)}">${esc(id)}：${esc(p.model)}</option>`).join('');
         if (settings.profiles[old]) select.value = old;
       }
-      $('harness-config-note').textContent = configured ? '三个智能体共享服务端密钥；模型切换与组件消融分别对比。每个智能体最多调用两次。' : '尚未配置共享模型密钥，请在服务端配置；不会自动使用离线规则冒充智能体。';
+      $('harness-config-note').textContent = configured ? 'default 跟随全局默认模型，也可以为每个智能体选择独立连接。每个智能体最多调用两次。' : '请先在统一API配置中添加模型。';
       lock(); await history();
       if (handle) { clearTimeout(timer); refresh(sequence); }
     } catch (error) { configured=false;lock();$('harness-config-note').textContent=error.message; }

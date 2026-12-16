@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from .asr_service import detect_voice_format, transcribe_with_tencent_cloud
 from .document_intent.router import router as document_intent_router
+from .workflow_docs.router import router as workflow_docs_router
 from .document_intent.service import runtime_status as document_intent_runtime_status
 from .mqtt_service import mqtt_service
 from .execution_history import router as execution_history_router
@@ -47,6 +48,7 @@ META_OPERATION_LIBRARY = FRONTEND_DIR / "data" / "meta-operations.json"
 SPATIAL_LOCATION_LIBRARY = FRONTEND_DIR / "data" / "spatial-locations.json"
 PUBLIC_ASSETS = {
     "manual-import.js",
+    "workflow-docs.js", "workflow-docs.css",
     "operation-display.js", "execution-history.js", "offline-eval-view.js", "offline-eval.css", "extraction-flow.js", "extraction-flow.css",
     "app.js", "document-intent.js", "index.html", "meta-operation.css", "mqtt-input.js",
     "agent-harness.js", "agent-harness.css",
@@ -81,6 +83,7 @@ app.add_middleware(RequestConnectionMiddleware)
 app.include_router(llm_config_router)
 app.include_router(planner_router)
 app.include_router(document_intent_router)
+app.include_router(workflow_docs_router)
 app.include_router(execution_history_router)
 app.include_router(manual_import_router)
 app.include_router(offline_evaluation_router)

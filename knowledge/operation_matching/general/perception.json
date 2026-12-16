@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "status": "approved",
+  "source": "既有匹配规则及用户反馈 P04.02、P05.01、P06.03（2026-12-15）",
+  "approval": "按用户要求复用同一视觉检测元操作，以检测内容区分各次调用；不认定均匀程度、加样完成信号或密封性能，不授权执行",
+  "rules": [
+    {"id":"perception.1","pattern":"清澈(?:透明|度)?","criterion":"样品是否清澈透明","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["清澈","清澈透明"]},
+    {"id":"perception.2","pattern":"澄清透明|无明显沉淀|颜色变化","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":null,"aliases":["无明显沉淀","颜色变化"]},
+    {"id":"perception.3","pattern":"无可见游离溶剂","kind":"视觉观察","operation":"robot.meta.check_solvent_residue","field":null,"aliases":["无可见游离溶剂"]},
+    {"id":"perception.4","pattern":"冷却至室温|降至室温|恢复至室温|温度降至室温","kind":"状态反馈","operation":"robot.meta.check_temperature","field":"temperature_c","aliases":["冷却至室温","室温"]},
+    {"id":"perception.5","pattern":"液面达到虹吸高度","kind":"状态反馈","operation":"robot.meta.inspect_liquid_level","field":"at_siphon_height","aliases":["液面达到虹吸高度"]},
+    {"id":"perception.6","pattern":"液面(?:达到|到达|升至|与)刻度线","kind":"视觉观察","operation":null,"field":null,"aliases":["液面达到刻度线"]},
+    {"id":"perception.7","pattern":"无泄漏|没有泄漏|是否泄漏","kind":"状态反馈","operation":null,"field":null,"aliases":[]},
+    {"id":"perception.8","pattern":"堵塞|漂浮|异常暴沸","kind":"状态反馈","operation":null,"field":null,"aliases":[]},
+    {"id":"perception.9","pattern":"回流.*开始计数|虹吸开始计数","kind":"状态反馈","operation":"robot.meta.monitor_reflux","field":"completed_cycles","aliases":["计数"]},
+    {"id":"perception.10","pattern":"观察各工位首次虹吸|完成一次虹吸","kind":"状态反馈","operation":"robot.meta.monitor_reflux","field":"siphon_completed","aliases":["完成一次虹吸","观察各工位首次虹吸"]},
+    {"id":"perception.11","pattern":"冷凝液持续滴入","kind":"状态反馈","operation":"robot.meta.monitor_reflux","field":"condensation_ok","aliases":["冷凝液持续滴入"]},
+    {"id":"perception.12","pattern":"冷却水流通正常|冷凝水流量","kind":"状态反馈","operation":"condenser.meta.read_flow","field":"flow_rate","aliases":[]},
+    {"id":"perception.13","pattern":"相邻两次质量差|连续两次称量差|称量至恒重","kind":"数据处理","operation":"robot.meta.read_balance_mass","field":"mass_g","aliases":[]},
+    {"id":"perception.14","pattern":"完整回流[—-]?虹吸循环|完整回流|回流循环","kind":"状态反馈","operation":"robot.meta.monitor_reflux","field":"completed_cycles","aliases":["回流"]},
+    {"id":"perception.15","pattern":"混合均匀|搅拌均匀|混合外观是否均匀|样品外观是否均匀","criterion":"样品外观是否均匀","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["确认混合均匀"]},
+    {"id":"perception.16","pattern":"加样(?:已结束|已完成|已经结束|已经完成)|加样是否(?:已)?停止|是否已停止加样","criterion":"是否已停止加样","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["加样已结束"]},
+    {"id":"perception.17","pattern":"设置容器封闭状态|(?:检查|确认|观察)容器是否(?:已)?(?:密封|封闭)|(?:容器的?)?(?:封闭部件|瓶塞|瓶盖)是否(?:已)?就位","criterion":"容器的封闭部件是否就位","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["确认","检查","观察","密封","设置容器封闭状态"]}
+  ]
+}

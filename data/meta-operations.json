@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.12.0",
+  "schema_version": "1.13.0",
   "library_id": "autolab.vd10.meta_operations",
-  "updated_at": "2026-12-07T00:00:00Z",
+  "updated_at": "2026-12-14T00:00:00Z",
   "categories": [
     {
       "id": "instrument",
@@ -143,6 +143,30 @@
     {
       "id": "gravimetric_doser",
       "name": "按质量加样装置（待适配）",
+      "status": "interface_only"
+    },
+    {
+      "id": "mortar",
+      "name": "捣碎罐（配捣棒）",
+      "description": "罐体与捣棒配合使用；复用夹取、搬运及取放样品能力，捣压按一次动作登记，不按电动粉碎机处理。",
+      "status": "interface_only"
+    },
+    {
+      "id": "water_pump",
+      "name": "抽水泵",
+      "description": "独立抽水设备接口，不等同于冷凝水装置；不假定计量、调速或流量反馈能力。",
+      "status": "interface_only"
+    },
+    {
+      "id": "microwave",
+      "name": "微波炉",
+      "description": "只登记已确认程序的启停和状态读取接口；开关门复用机器人能力。型号、样品适用性及安全互锁尚待核对。",
+      "status": "interface_only"
+    },
+    {
+      "id": "touchscreen",
+      "name": "触控屏",
+      "description": "复用已有触摸屏历史组合与屏幕读取能力，新增单次点击；不等同于固定式面板点击器。",
       "status": "interface_only"
     }
   ],
@@ -1516,6 +1540,11 @@
         "max_retries": 2,
         "retryable_errors": [
           "IMAGE_UNCLEAR"
+        ]
+      },
+      "extensions": {
+        "related_instrument_ids": [
+          "touchscreen"
         ]
       }
     },
@@ -3159,7 +3188,9 @@
           "移液枪",
           "药勺",
           "玻璃棒",
-          "镊子"
+          "镊子",
+          "捣碎罐",
+          "捣棒"
         ],
         "control_requirements": [
           "夹持力可控",
@@ -3183,7 +3214,11 @@
           "produces": [
             "object_grasped"
           ]
-        }
+        },
+        "related_instrument_ids": [
+          "mortar",
+          "microwave"
+        ]
       }
     },
     {
@@ -3286,7 +3321,9 @@
       "extensions": {
         "operation_granularity": "single_action",
         "supported_objects": [
-          "已稳定夹持的容器或工具"
+          "已稳定夹持的容器或工具",
+          "捣碎罐",
+          "捣棒"
         ],
         "control_requirements": [
           "持续保持夹持稳定",
@@ -3310,7 +3347,11 @@
           "produces": [
             "held_object_at_target"
           ]
-        }
+        },
+        "related_instrument_ids": [
+          "mortar",
+          "microwave"
+        ]
       }
     },
     {
@@ -3451,7 +3492,9 @@
         "operation_granularity": "single_action",
         "supported_objects": [
           "已对准目标位置的夹持物体",
-          "废样区"
+          "废样区",
+          "捣碎罐",
+          "捣棒"
         ],
         "control_requirements": [
           "轻放不撞击",
@@ -3475,7 +3518,11 @@
           "produces": [
             "object_released_at_target"
           ]
-        }
+        },
+        "related_instrument_ids": [
+          "mortar",
+          "microwave"
+        ]
       }
     },
     {
@@ -5020,7 +5067,10 @@
           "produces": [
             "sample_on_spatula"
           ]
-        }
+        },
+        "related_instrument_ids": [
+          "mortar"
+        ]
       }
     },
     {
@@ -5146,7 +5196,10 @@
           "produces": [
             "solid_sample_deposited"
           ]
-        }
+        },
+        "related_instrument_ids": [
+          "mortar"
+        ]
       }
     },
     {
@@ -6848,6 +6901,11 @@
         "retryable_errors": [
           "TARGET_NOT_FOUND"
         ]
+      },
+      "extensions": {
+        "related_instrument_ids": [
+          "touchscreen"
+        ]
       }
     },
     {
@@ -7354,100 +7412,143 @@
     },
     {
       "id": "robot.meta.inspect_sample_appearance",
-      "version": "1.0.0",
-      "name": "样品外观视觉初检",
+      "version": "1.1.0",
+      "name": "视觉检测",
       "category": "robot",
-      "description": "采集样品图像并输出外观、颜色、乳化、沉淀和游离水等可观察特征。",
-      "status": "draft",
-      "execution_policy": "agent_allowed_with_machine_precheck",
+      "description": "视觉模块按本次检测内容观察样品、加样过程或容器封闭部件，返回可见特征与图像证据。加样动作是否停止需对比连续画面。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
       "source": {
         "type": "system_requirement",
         "reference": "样品采集、接收与检测流程（用户提供材料）",
         "sections": [
           "取样（采样）",
-          "目视初检"
+          "目视初检",
+          "用户确认：通用视觉检测，同一能力按检测内容复用"
         ]
       },
       "inputs": {
         "type": "object",
         "required": [
-          "sample_id",
           "camera_id",
           "inspection_profile_id"
         ],
         "properties": {
           "sample_id": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "camera_id": {
             "type": "string"
           },
           "inspection_profile_id": {
             "type": "string"
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inspection_item": {
+            "type": "string",
+            "enum": [
+              "样品外观初检",
+              "样品是否清澈透明",
+              "样品外观是否均匀",
+              "是否已停止加样",
+              "容器的封闭部件是否就位"
+            ]
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "sample_id"
+            ]
+          },
+          {
+            "required": [
+              "target_id",
+              "inspection_item"
+            ]
+          }
+        ]
       },
       "outputs": {
         "type": "object",
         "required": [
           "appearance_features",
-          "evidence_refs"
+          "evidence_refs",
+          "manual_review_required"
         ],
         "properties": {
           "appearance_features": {
             "type": "object"
           },
           "evidence_refs": {
-            "type": "array"
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "manual_review_required": {
             "type": "boolean"
+          },
+          "observation_result": {
+            "enum": [
+              "是",
+              "否",
+              "无法判断"
+            ]
+          }
+        },
+        "if": {
+          "required": [
+            "observation_result"
+          ],
+          "properties": {
+            "observation_result": {
+              "enum": [
+                "是",
+                "否"
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "evidence_refs": {
+              "minItems": 1
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "manual_review_required": {
+              "const": true
+            }
           }
         }
       },
-      "input_hint": "已标识样品、摄像头和视觉检测方案",
-      "output_hint": "结构化外观特征、证据和人工复核标志",
-      "precondition_refs": [
-        "sample.identity.available"
-      ],
+      "input_hint": "观察对象、检测内容、相机和视觉检测方案",
+      "output_hint": "外观特征、判断结果（是、否或无法判断）、图像证据与复核标志",
+      "precondition_refs": [],
       "operation_tree": {
         "type": "sequence",
         "children": [
           {
-            "instance_id": "appearance_01",
-            "type": "atomic_node",
-            "node_ref": "vision.sample.capture",
-            "name": "采集标准化样品图像",
-            "source_type": "software_interface",
-            "execution_policy": "agent_allowed_with_machine_precheck"
-          },
-          {
-            "instance_id": "appearance_02",
+            "instance_id": "vision_01",
             "type": "atomic_node",
             "node_ref": "vision.sample.extract_features",
-            "name": "识别可观察外观特征",
+            "name": "按指定内容进行一次视觉检测",
             "source_type": "reserved_interface",
-            "execution_policy": "interface_only",
-            "depends_on": [
-              "appearance_01"
-            ]
-          },
-          {
-            "instance_id": "appearance_03",
-            "type": "atomic_node",
-            "node_ref": "sample.appearance.store_result",
-            "name": "保存特征与图像证据",
-            "source_type": "software_interface",
-            "execution_policy": "agent_allowed",
-            "depends_on": [
-              "appearance_02"
-            ]
+            "execution_policy": "interface_only"
           }
         ]
       },
       "physical_requirements": [
-        "光照、背景和摄像头位置已经标定",
-        "样品可在不破坏密封的条件下观察"
+        "已识别观察对象，光照、背景和相机位置已标定，检测方案适用",
+        "观察加样过程需有连续画面"
       ],
       "capability_boundary": {
         "allowed": [
@@ -7455,7 +7556,8 @@
         ],
         "forbidden": [
           "仅凭外观给出化学检测结论",
-          "图像质量不足时输出确定结论"
+          "图像质量不足时输出确定结论",
+          "用外观代替样品内部均匀性、加样完成信号、实测质量或容器气密性验证"
         ],
         "requires_confirmation": [
           "出现异常特征或置信度不足时"
@@ -7477,7 +7579,27 @@
             "appearance_inspected_sample"
           ]
         },
-        "vision_model": "pending"
+        "vision_model": "pending",
+        "aliases": [
+          "样品外观视觉初检",
+          "清澈度",
+          "混合外观",
+          "混合均匀",
+          "加样是否停止",
+          "封闭部件",
+          "瓶塞",
+          "瓶盖",
+          "密封",
+          "颜色",
+          "乳化",
+          "沉淀",
+          "游离水"
+        ],
+        "supported_objects": [
+          "样品",
+          "加样过程",
+          "容器封闭部件"
+        ]
       }
     },
     {
@@ -9303,7 +9425,10 @@
       "extensions": {
         "operation_granularity": "single_action",
         "scenario": "leather_fat_extraction",
-        "hardware_binding": "pending"
+        "hardware_binding": "pending",
+        "related_instrument_ids": [
+          "microwave"
+        ]
       }
     },
     {
@@ -9388,7 +9513,10 @@
       "extensions": {
         "operation_granularity": "single_action",
         "scenario": "leather_fat_extraction",
-        "hardware_binding": "pending"
+        "hardware_binding": "pending",
+        "related_instrument_ids": [
+          "microwave"
+        ]
       }
     },
     {
@@ -13594,6 +13722,773 @@
         "hardware_binding": "pending"
       },
       "instrument_id": "gravimetric_doser"
+    },
+    {
+      "id": "water_pump.meta.start",
+      "version": "1.0.0",
+      "name": "启动抽水泵",
+      "category": "instrument",
+      "description": "仅执行“启动抽水泵”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start_accepted"
+        ],
+        "properties": {
+          "start_accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "water_pump.action.start",
+            "name": "启动抽水泵",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "适用介质、水源、管路连接、供电及设备保护由适配模块核对；不假定水泵具有计量功能。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "water_pump"
+    },
+    {
+      "id": "water_pump.meta.stop",
+      "version": "1.0.0",
+      "name": "停止抽水泵",
+      "category": "instrument",
+      "description": "仅执行“停止抽水泵”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stop_accepted"
+        ],
+        "properties": {
+          "stop_accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "water_pump.action.stop",
+            "name": "停止抽水泵",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "适用介质、水源、管路连接、供电及设备保护由适配模块核对；不假定水泵具有计量功能。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "water_pump"
+    },
+    {
+      "id": "water_pump.meta.read_status",
+      "version": "1.0.0",
+      "name": "读取抽水泵运行状态",
+      "category": "instrument",
+      "description": "仅执行“读取抽水泵运行状态”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "fault",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "water_pump.action.read_status",
+            "name": "读取抽水泵运行状态",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "适用介质、水源、管路连接、供电及设备保护由适配模块核对；不假定水泵具有计量功能。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "water_pump"
+    },
+    {
+      "id": "microwave.meta.start",
+      "version": "1.0.0",
+      "name": "启动微波炉已登记加热程序",
+      "category": "instrument",
+      "description": "仅执行“启动微波炉已登记加热程序”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "load_id",
+          "method_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "load_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start_accepted"
+        ],
+        "properties": {
+          "start_accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "microwave.action.start",
+            "name": "启动微波炉已登记加热程序",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "load_id": "inputs.load_id",
+              "method_id": "inputs.method_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "启停前核对设备说明书、样品与容器适用性、门状态及设备互锁；停止请求不代表已可开门取样。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定",
+          "将烘箱、水浴或油脂抽提条件直接套用于微波炉",
+          "根据开始或停止请求的回执判断加热完成"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "microwave"
+    },
+    {
+      "id": "microwave.meta.stop",
+      "version": "1.0.0",
+      "name": "停止微波炉加热",
+      "category": "instrument",
+      "description": "仅执行“停止微波炉加热”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stop_accepted"
+        ],
+        "properties": {
+          "stop_accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "microwave.action.stop",
+            "name": "停止微波炉加热",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "启停前核对设备说明书、样品与容器适用性、门状态及设备互锁；停止请求不代表已可开门取样。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定",
+          "将烘箱、水浴或油脂抽提条件直接套用于微波炉",
+          "根据开始或停止请求的回执判断加热完成"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "microwave"
+    },
+    {
+      "id": "microwave.meta.read_status",
+      "version": "1.0.0",
+      "name": "读取微波炉运行状态",
+      "category": "instrument",
+      "description": "仅执行“读取微波炉运行状态”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "fault",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "microwave.action.read_status",
+            "name": "读取微波炉运行状态",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "启停前核对设备说明书、样品与容器适用性、门状态及设备互锁；停止请求不代表已可开门取样。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定",
+          "将烘箱、水浴或油脂抽提条件直接套用于微波炉",
+          "根据开始或停止请求的回执判断加热完成"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true
+      },
+      "instrument_id": "microwave"
+    },
+    {
+      "id": "robot.meta.tap_touchscreen",
+      "version": "1.0.0",
+      "name": "机械臂单次点击触控屏",
+      "category": "robot",
+      "description": "仅执行“机械臂单次点击触控屏”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "control_profile_id",
+          "target_control"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_control": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contact_completed"
+        ],
+        "properties": {
+          "contact_completed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.tap_touchscreen",
+            "name": "机械臂单次点击触控屏",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "device_id": "inputs.device_id",
+              "control_profile_id": "inputs.control_profile_id",
+              "target_control": "inputs.target_control"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "末端触头、控件位置、接触力及接触行程已标定；页面变化另行读取和判断。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定",
+          "一次点击内隐含控件搜索、多次点击或页面验证"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true,
+        "related_instrument_ids": [
+          "touchscreen"
+        ]
+      }
+    },
+    {
+      "id": "robot.meta.pound_sample_once",
+      "version": "1.0.0",
+      "name": "持捣棒单次捣压样品",
+      "category": "robot",
+      "description": "仅执行“持捣棒单次捣压样品”这一项动作；准备、搬运、等待、重复次数及结果判断分别编排。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "docs/APPARATUS_CAPABILITIES.md",
+        "sections": [
+          "2026-12-14用户器具补充要求及捣碎罐实物照片"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "control_profile_id",
+          "tool_id",
+          "vessel_id",
+          "sample_id"
+        ],
+        "properties": {
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tool_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "vessel_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sample_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stroke_completed"
+        ],
+        "properties": {
+          "stroke_completed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.pound_sample_once",
+            "name": "持捣棒单次捣压样品",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "control_profile_id": "inputs.control_profile_id",
+              "tool_id": "inputs.tool_id",
+              "vessel_id": "inputs.vessel_id",
+              "sample_id": "inputs.sample_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "捣棒已夹持并对准罐内目标；罐体已固定，接触力、行程及撤离路径由适配模块标定。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "从通用加热或冷凝水能力推断本设备已绑定",
+          "一次捣压内隐含重复捣压、研磨循环或粉碎程度判断",
+          "未固定罐体或未标定接触力时执行捣压"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending",
+        "apparatus_interface": true,
+        "related_instrument_ids": [
+          "mortar"
+        ]
+      }
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""Request-local profiles sharing the system-wide credential and gateway."""
+"""Request-local model routes. Credentials never enter published profiles or snapshots."""
 import time
 from dataclasses import dataclass, field
 
@@ -14,17 +14,23 @@ class Gateway:
     revision: str = 'environment'
     name: str = '环境变量初始连接'
     source: str = 'environment'
+    routes: dict = field(default_factory=dict, repr=False)
 
 
 def gateway_config():
     config = get_connection()
-    return Gateway(config.base_url, config.api_key, config.public()['profiles'],
-                   config.revision, config.name, config.source)
+    profiles = config.public()['profiles']
+    if config.entries:
+        for key, profile in profiles.items():
+            profile['connection_id'] = config.active_id if key == 'default' else key
+    return Gateway(config.base_url, config.api_key, profiles,
+                   config.revision, config.name, config.source, config.entries)
 
 
 def generate(gateway, profile, messages):
     start = time.perf_counter()
-    body = chat(gateway, profile, messages)
+    connection = gateway.routes[profile['connection_id']] if gateway.routes else gateway
+    body = chat(connection, profile, messages)
     choice = body['choices'][0]
     usage = body.get('usage') or {}
     return choice['message']['content'], {'model': body.get('model', profile['model']),

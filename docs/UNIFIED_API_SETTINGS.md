@@ -1,32 +1,37 @@
 # 统一API配置
 
-页面顶部的“统一API配置”打开独立配置窗口，不改变C1至C4原有流程、卡片、规则及执行权限。当前服务中所有大模型调用共用一个连接：AI流程编排、操作范围判断、参数提取、文档意图识别、原三智能体和C4候选规划测试。离线规则不调用模型；腾讯云语音与MQTT凭据不随之修改。单独运行的其他项目或doc_agent进程不由本服务管理。
+页面顶部的“统一API配置”打开独立配置窗口，不改变C1至C4原有流程、卡片、规则及执行权限。当前服务中大模型调用默认使用全局连接，支持选模型的任务可单独指定连接：AI流程编排、操作范围判断、参数提取、文档意图识别、原三智能体和C4候选规划测试。离线规则不调用模型；腾讯云语音与MQTT凭据不随之修改。单独运行的其他项目或doc_agent进程不由本服务管理。
 
 ## 操作
 
-1. 打开窗口并读取当前配置。原Key不会返回浏览器；已配置时留空保持，输入新Key则替换。
+1. 打开窗口并读取当前配置。原Key不会返回浏览器；同一配置地址不变时留空保留原Key，变更地址必须重新输入，输入新Key则替换。
    API-Key使用普通文本框，不使用密码框，并关闭自动填充和拼写检查；输入的新Key可见，保存或关闭后清空。浏览器或扩展自身的提示仍由其设置决定。
-2. 填写连接名称、API根地址、默认模型和Key。地址不包含 `/chat/completions`，但须保留服务商要求的 `/v1` 等路径。
-3. 高级区可以登记其他模型，格式为每行 `配置编号=模型名称`。默认模型用于编排、参数提取和文档识别；两套智能体可以分别选择同一连接支持的其他模型。
+2. 选择“新增模型配置”，填写唯一编号、连接名称、API根地址、模型和Key。地址不包含 `/chat/completions`，但须保留服务商要求的 `/v1` 等路径。
+3. 选择请求参数类型，在高级区设置思考模式、温度、超时、输出上限和JSON模式。首次接入建议选择“跟随模型”。
    可在“粘贴JSON快速填入”区粘贴下面的格式，点击解析后检查表单，再测试或保存。导入本身不发送请求、不保存配置；Key空白或省略时不覆盖已有填写，成功后清空JSON，关闭窗口也清空Key及JSON。
 4. 可主动点击“测试连接”。它会向填写的地址发送Key和一条短请求，可能计费，但不保存配置；通过仅说明该模型能响应测试JSON，不代表业务任务均已通过。
-5. 点击“保存并全局生效”，所有新请求读取新配置，无需重启。保存本身不调用模型，不重跑任务，不修改现有流程或清空输入。其他实验窗口下次打开时读取新的模型列表。
+5. “仅保存配置”可登记备用模型，不切换默认。若编辑的就是当前默认，其修改也会生效。首次配置会成为默认。“保存并设为默认”切换后续请求，无需重启。只能删除备用配置。
 
-仅支持OpenAI兼容的 `chat/completions` 接口。关闭JSON模式表示不发送 `response_format`，并不允许模型返回任意格式。超时、输出上限、JSON模式应用到本次保存的所有模型；业务自身还会限制请求输出额度。连接失败不自动换Key、换模型或用规则结果冒充成功。
+仅支持OpenAI兼容的 `chat/completions` 接口。关闭JSON模式表示不发送 `response_format`，并不允许模型返回任意格式。超时、输出上限、JSON模式按配置独立保存；业务自身还会限制请求输出额度。连接失败不自动换Key、换模型或用规则结果冒充成功。
 
-## OpenAI与千问
+## 请求参数类型
 
 API-Key按不透明凭据处理，不限制`sk-`、`sk-proj-`等前缀或固定长度，只限制1至4096个可打印ASCII字符，不允许内部空白、中文及控制字符。Key只由服务端用于发往用户所选模型地址的Authorization Bearer请求头，不放入模型消息、智能体快照、实验记录或API响应。
 
 | 连接 | API根地址 | 请求参数类型 |
 | --- | --- | --- |
 | OpenAI | `https://api.openai.com/v1` | `openai`：使用max_completion_tokens，不发送temperature，避免部分推理模型拒绝该参数 |
-| 千问百炼 | 按控制台复制同地域OpenAI兼容地址，例如北京旧域名`https://dashscope.aliyuncs.com/compatible-mode/v1`；也支持业务空间专属域名 | `qwen`：max_tokens并发送enable_thinking=false；仅用于支持非思考模式的模型 |
-| DeepSeek及其他兼容服务 | 服务商提供的根地址 | `standard`：max_tokens、temperature，不添加千问专有参数 |
+| 千问百炼 | 按控制台复制同地域OpenAI兼容地址，例如北京旧域名`https://dashscope.aliyuncs.com/compatible-mode/v1`；也支持业务空间专属域名 | `qwen`：指定思考模式时发送 enable_thinking，旧配置未指定时保留关闭行为 |
+| DeepSeek | `https://api.deepseek.com` | `deepseek`：指定时发送 thinking.type，仅关闭思考时可发送温度 |
+| Kimi | `https://api.moonshot.cn/v1` | `kimi`：指定时发送 thinking.type，不发送温度 |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm`：指定时发送 thinking.type |
+| 其他兼容服务 | 服务商提供的根地址 | `standard`：不发送思考参数 |
+
+“跟随模型”省略思考参数。OpenAI 开启和关闭分别使用 reasoning_effort=medium 和 none。不同型号支持的参数可能不同，参考 [DeepSeek](https://api-docs.deepseek.com/guides/thinking_mode)、[Kimi](https://platform.kimi.com/docs/api/chat)、[GLM](https://docs.bigmodel.cn/cn/guide/capabilities/thinking)、[千问](https://help.aliyun.com/zh/model-studio/deep-thinking)。
 
 使用OpenAI平台API-Key，而不是ChatGPT网页登录凭据；ChatGPT订阅不等于API调用额度。千问须使用百炼API-Key，不是阿里云AccessKey ID/Secret或千问网页登录凭据；Key与地址地域必须一致。只更换Key而不更换地址、模型与请求参数类型，不能切换服务商。
 
-当前没有实现Responses API、DashScope原生接口、流式思考输出或任意自定义请求参数。只支持思考模式或不支持JSON输出的模型不保证适用。连接测试对OpenAI最多给1024 token（含可能的推理消耗），其他类型最多32 token；即便测试通过，完整任务仍须按业务契约验收，不声称所有模型兼容。
+当前没有实现Responses API、DashScope原生接口、流式思考输出或任意自定义请求参数。只支持思考模式或不支持JSON输出的模型不保证适用。连接测试最多使用2048 token，同时受当前配置输出上限限制；即便测试通过，完整任务仍须按业务契约验收，不声称所有模型兼容。
 
 JSON示例（模型名替换为账号实际开通的型号）：
 
@@ -40,7 +45,7 @@ JSON示例（模型名替换为账号实际开通的型号）：
 }
 ```
 
-千问将地址改为控制台提供的同地域地址，request_style改为qwen。允许字段只有name、base_url、api_key、model/default_model、request_style、timeout_seconds、max_tokens及json_mode；未提供的普通字段保留原值。未知字段、错误类型及模型字段冲突会整组拒绝，不部分填入。只导入地址而未指定request_style时，仅对api.openai.com和阿里云aliyuncs.com域名自动选择类型，其他服务仍需用户选择。导入不修改高级区的其他模型列表，切换服务商时需核对这些模型也在新服务商可用。
+千问将地址改为控制台提供的同地域地址，request_style改为qwen。允许字段只有name、base_url、api_key、model/default_model、request_style、timeout_seconds、max_tokens、json_mode、thinking（auto/enabled/disabled）、temperature（0至2或null）。更换地址时会清空输入框中的旧Key。请在测试前核对请求类型和地址。
 
 接口依据（2026-12-11查阅）：[OpenAI鉴权](https://developers.openai.com/api/reference/overview)、[Chat Completions参数](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)、[千问OpenAI兼容说明](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[百炼错误码与思考模式限制](https://help.aliyun.com/zh/model-studio/error-code/)。这些是接入依据，不是实验方法知识批准。
 
@@ -59,7 +64,7 @@ JSON示例（模型名替换为账号实际开通的型号）：
 ## 密钥保存和部署
 
 - 默认文件位于智能体历史目录旁的 `llm-settings.json`，随现有持久卷保存，并被Git和镜像构建上下文排除。可通过服务端 `LLM_CONFIG_PATH` 改位置；外置路径也应限制权限、排除版本管理。
-- 根据测试阶段要求，新保存的配置采用`server-file-v1`普通JSON文件，包含明文Key，不再绑定Windows账号，也不需要加密主密钥，Windows和Linux行为一致。
+- 根据测试阶段要求，多模型配置采用`server-file-v2`，兼容读取`server-file-v1`；两者均为普通JSON文件，包含明文Key，不再绑定Windows账号，也不需要加密主密钥，Windows和Linux行为一致。
 - 原Key不会通过配置读取、智能体记录或页面资源接口返回。手动填写/粘贴时浏览器必然暂时持有输入的新Key，请只在可信设备使用配置窗口；保存或关闭后清空敏感输入，不使用浏览器localStorage/sessionStorage。
 - 这是测试便利与磁盘保密之间的明确取舍，不是加密存储。拥有服务器文件读取权限的用户可读Key；限制目录/文件权限，不共享数据目录、打包文件、备份或配置文件。默认路径被Git及镜像上下文排除，外置路径同样需要自行排除。
 - 旧DPAPI/Fernet文件只兼容读取，显式点击保存才迁移为普通文件；读取本身不自动降低保护。旧文件仍需原账号/原主密钥才能解密；无法解密时不静默绕过，可由部署者移走旧配置并重新填写，不自动删除。cryptography依赖仅保留用于读取旧Fernet文件。
@@ -85,6 +90,6 @@ JSON示例（模型名替换为账号实际开通的型号）：
 - `PUT /api/llm-config`：验证并保存到服务端普通文件；Key留空保持。提交 `expected_revision` 防止旧窗口覆盖新配置。
 - `POST /api/llm-config/test`：只测试本次提交的候选配置，不保存。
 
-三项均要求 `X-LLM-Config-Request: 1`；需要管理员口令时，通过 `X-LLM-Config-Admin` 提交。请求字段为 `name`、`base_url`、`default_model`、`profiles`、`api_key`、`expected_revision`。`profiles` 使用原智能体模型配置结构，最多12项。错误响应不回显提交内容或上游报文，避免泄露Key。
+三项均要求 `X-LLM-Config-Request: 1`；需要管理员口令时，通过 `X-LLM-Config-Admin` 提交。按编号保存时提交 `profile_id`、`action`（save/activate/remove）、`name`、`base_url`、`profile`、`api_key`、`expected_revision`。最多12个命名配置，`default` 为当前默认配置的别名。多模型文件不接受旧版整表覆盖。
 
 测试包含无需主密钥的保存与读取、旧密文迁移、错误地址、访问权限、长Key和未知前缀、OpenAI/千问请求体差异、模型切换、HTTP请求快照及排队网关快照；本机假模型和Chrome验证JSON填入、四条调用链与原流程不变。未据此声称真实服务商调用已验证、专业方法正确、Linux容器已实机部署或硬件可执行。

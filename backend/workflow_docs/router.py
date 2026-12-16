@@ -1,0 +1,246 @@
+import hashlib
+import json
+import os
+import re
+import uuid
+from typing import Annotated
+from contextlib import closing
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+from jsonschema import Draft202012Validator
+
+from .. import manual_import as registry
+from ..agent_harness.document_review import check_document
+from ..agent_harness.models import gateway_config
+from .files import read_blocks, word
+from .skills import ROOT, analyze, inventory, review
+from .research import provider_name
+from .matching import bind, match_document
+
+router = APIRouter(prefix='/api/workflow-documents', dependencies=[Depends(registry.admin)])
+
+
+def folder(name):
+    if (not re.fullmatch(r'[\w一-龥（）() -]{1,64}',name) or name!=name.strip()
+            or re.fullmatch(r'CON|PRN|AUX|NUL|COM\d|LPT\d',name,re.I)):
+        raise HTTPException(422,'实验名称请使用中文、字母、数字、括号或短横线')
+    base = Path(os.getenv('WORKFLOW_DOCUMENTS_DIR') or registry.db_path().parent/'workflow_documents').resolve()
+    target = base/name
+    if target.resolve().parent != base:
+        raise HTTPException(422,'目录不可用')
+    return target
+
+
+def output(name, version):
+    if not re.fullmatch(r'V\d{3,10}', version):
+        raise HTTPException(422,'版本无效')
+    return folder(name)/'智能体输出'/version
+
+
+def current(name, version):
+    path = output(name,version)/'workflow.json'
+    if not path.is_file():
+        raise HTTPException(404,'找不到该版本')
+    return json.loads(path.read_bytes())
+
+
+@router.get('/options')
+def options():
+    try:
+        profiles = list(gateway_config().profiles)
+    except Exception:
+        profiles = []
+    return dict(profiles=profiles,search_provider=provider_name(),devices={d['id']:d['name'] for d in registry.devices()['devices']})
+
+
+@router.get('/versions')
+def versions(name:str):
+    return sorted((f.parent.name for f in (folder(name)/'智能体输出').glob('V*/workflow.json')),
+                  key=lambda v:int(v[1:]),reverse=True)
+
+
+@router.delete('/version')
+def remove_version(name:str,version:str):
+    root = folder(name)
+    dest = output(name,version)
+    inputs = root/'用户输入'/version
+    archive = root/'已移除'/version
+    for path in (dest,inputs,archive):
+        if path.resolve()!=path:
+            raise HTTPException(422,'版本路径不可用')
+    if not (dest/'workflow.json').is_file():
+        raise HTTPException(404,'找不到该版本')
+    try:
+        archive.mkdir(parents=True)
+    except FileExistsError:
+        raise HTTPException(409,'该版本已移除或正在处理') from None
+    try:
+        dest.rename(archive/'智能体输出')
+        if inputs.exists():
+            inputs.rename(archive/'用户输入')
+    except OSError:
+        if (archive/'智能体输出').exists():
+            (archive/'智能体输出').rename(dest)
+        archive.rmdir()
+        raise HTTPException(409,'无法移除，请关闭正在使用的文档后重试') from None
+    return dict(removed=version)
+
+
+@router.post('/generate')
+def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''),
+           online:bool=Form(False), note:str=Form('',max_length=3000),
+           keyword:Annotated[str,Form(max_length=100)]=''):
+    root = folder(name)
+    if not documents or len(documents)>8:
+        raise HTTPException(422,'请选择 1 到 8 份资料')
+    files, blocks, sources = [], {}, []
+    for doc in documents:
+        raw = doc.file.read(10485761)
+        if not raw or len(raw)>10485760:
+            raise HTTPException(422,'文件不能为空，且每份不得超过10 MB')
+        files.append((Path(doc.filename or '').name,raw))
+    original_count = len(files)
+    if note.strip():
+        files.append(('补充说明.txt',note.encode()))
+    try:
+        for i,(filename,data) in enumerate(files,1):
+            sources.append(dict(name=filename,scope=f'资料{i}，用户提供',sha256=hashlib.sha256(data).hexdigest()))
+            count = len(blocks)
+            for loc,text in read_blocks(filename,data):
+                if text.strip():
+                    key = f'S{i}-{loc}' + ('补充说明' if i>original_count else '')
+                    blocks[key]=text.strip()
+            if len(blocks)==count:
+                raise ValueError(f'资料{i}没有可读取的文字')
+        if sum(map(len,blocks.values()))>60000:
+            raise ValueError('资料超过6万字，请拆分')
+    except Exception as exc:
+        raise HTTPException(422,str(exc) if isinstance(exc,ValueError) else '不能读取资料，请检查格式或转换为 DOCX') from None
+
+    # Reserve each revision independently; only complete pairs appear in history.
+    index = 1
+    while True:
+        version = f'V{index:03d}'
+        dest = output(name,version)
+        try:
+            if (root/'已移除'/version).exists():
+                index += 1
+                continue
+            dest.mkdir(parents=True)
+            break
+        except FileExistsError:
+            index += 1
+    try:
+        flow = analyze(name,version,blocks,sources,profile,online,keyword.strip())
+        result = word(flow)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    inputs = root/'用户输入'/version
+    inputs.mkdir(parents=True)
+    for i,(filename,data) in enumerate(files,1):
+        safe = re.sub(r'[^\w.（）() -]','_',filename)
+        (inputs/f'{i}-{safe}').write_bytes(data)
+    (dest/'workflow.docx').write_bytes(result)
+    tmp = dest/'workflow.tmp'
+    tmp.write_text(json.dumps(flow,ensure_ascii=False,indent=2),encoding='utf8')
+    tmp.rename(dest/'workflow.json')
+    return flow
+
+
+@router.get('/file')
+def download(name:str,version:str,kind:str):
+    current(name,version)
+    if kind not in ('json','docx'):
+        raise HTTPException(422,'未知格式')
+    return FileResponse(output(name,version)/('workflow.'+kind),headers={'Cache-Control':'no-store'},
+                        filename=f'{name}流程说明-{version}.{kind}')
+
+
+@router.post('/review')
+def draft(name:str,version:str,order:list[str],profile:str=''):
+    flow = current(name,version)
+    try:
+        issues = review(flow, order)
+        return check_document(flow,order,match_document(flow,profile),issues,profile)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+def unresolved(flow, action):
+    mapping = match_document(flow)
+    item = next((a for a in mapping['requirements'] if a['id']==action),None)
+    if not item or item['status'] not in ('能力缺失','需要确认'):
+        raise HTTPException(422,'请从尚未覆盖的操作中选择')
+    return item
+
+
+class Reuse(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    action:str
+    operation_id:str
+    approve:bool
+
+
+@router.post('/reuse')
+def reuse(name:str,version:str,request:Reuse):
+    flow = current(name,version)
+    item = unresolved(flow,request.action)
+    if not request.approve or request.operation_id not in item['candidates']:
+        raise HTTPException(422,'须明确确认本项候选能力')
+    with closing(registry.db()) as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not bind(conn,flow,item,request.operation_id,'confirmed'):
+            raise HTTPException(409,'该需求已处理，请刷新审查结果')
+    return dict(id=request.operation_id,execution_allowed=False)
+
+
+class Approval(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True,str_strip_whitespace=True)
+    action:str
+    device:str
+    title:str=Field(min_length=2,max_length=60)
+    inputs:str=Field(min_length=1,max_length=120)
+    outcome:str=Field(min_length=1,max_length=120)
+    approve:bool
+
+
+@router.post('/approve')
+def approve(name:str,version:str,request:Approval):
+    flow = current(name,version)
+    action = unresolved(flow,request.action)
+    if not request.approve:
+        raise HTTPException(422,'请明确批准未覆盖的单步操作')
+    if request.device not in options()['devices'] or re.search(r'[<>;&、，。；,\n]|然后|并|同时|之后|再将',request.title):
+        raise HTTPException(422,'请选择已登记仪器并填写单步操作')
+    if any(re.search(r'[<>]',s) for s in (request.inputs,request.outcome)):
+        raise HTTPException(422,'请输入纯文字')
+    digest = hashlib.sha256((request.device+':'+request.title).encode()).hexdigest()
+    oid = 'workflow.meta.doc_'+digest[:16]
+    batch = uuid.uuid4().hex
+    step = dict(section=action['phase'],page=1,name=request.title)
+    detail = dict(device_id=request.device,inputs=request.inputs,outcome=request.outcome,steps=[step])
+    row = dict(id=oid,filename='流程文档审批',sha256=digest,page=1)
+    op = registry.make_operation(row,registry.Review(name=request.title,description=request.title,approve=True),detail)
+    op['source'] = dict(type='system_requirement',reference='流程文档审批 '+batch,sections=[action['phase']])
+    op['extensions']['manual_import'].pop('page')
+    library = json.loads((ROOT/'data/meta-operations.json').read_bytes())
+    if request.title in inventory().values():
+        raise HTTPException(409,'已有同名操作，请复用')
+    library['meta_operations'].append(op)
+    if not Draft202012Validator(json.loads((ROOT/'schemas/meta-operation-library.schema.json').read_bytes())).is_valid(library):
+        raise HTTPException(422,'单步接口未通过能力库校验')
+    with closing(registry.db()) as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if conn.execute('SELECT 1 FROM manual_candidates WHERE id=? OR name=?',(oid,request.title)).fetchone():
+            raise HTTPException(409,'条目已存在')
+        evidence = json.dumps([name,version,action['source'],request.action])
+        conn.execute('INSERT INTO manual_candidates VALUES(?,?,?,?,?,?,?,"published",?,NULL)',
+                     (oid,batch,row['filename'],digest,1,evidence,request.title,json.dumps(op)))
+        conn.execute('INSERT INTO manual_task_details VALUES(?,?)',(oid,json.dumps(detail)))
+        registry.create_release(conn,batch,[oid],registry.now())
+        if not bind(conn,flow,action,oid,'approved'):
+            raise HTTPException(409,'该需求已处理，请刷新审查结果')
+    return dict(id=oid,execution_allowed=False)

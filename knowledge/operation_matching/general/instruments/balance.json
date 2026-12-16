@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"balance.1","verbs":["称量"],"pattern":"称量","operations":["robot.meta.read_balance_mass"],"purpose":"读取天平质量"},
+    {"id":"balance.2","verbs":["称重"],"pattern":"称重","operations":["robot.meta.read_balance_mass"],"purpose":"读取天平质量"},
+    {"id":"balance.3","verbs":["读数稳定"],"pattern":"读数稳定","operations":["robot.meta.read_balance_mass"],"purpose":"读取天平质量"},
+    {"id":"balance.4","verbs":["计算"],"pattern":"净质量|实际样品质量","operations":["balance.meta.calculate_net_mass"],"purpose":"用加样前后质量计算样品净质量"}
+  ]
+}

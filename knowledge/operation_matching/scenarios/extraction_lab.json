@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "knowledge/workflow_reference/scenarios/extraction_parameter_ownership.md；C2 皮革单次剪切",
+  "approval": "用户确认建立场景匹配库并复用已有编排，仅限所列对象和用途",
+  "names": [
+    "油脂抽提",
+    "油脂提取",
+    "实验室油脂抽提"
+  ],
+  "rules": [
+    {"id":"extraction_lab.1","verbs":["剪成","剪碎"],"pattern":"皮革|皮样","operations":["robot.meta.cut_leather"],"purpose":"皮革制样，单次剪切"},
+    {"id":"extraction_lab.2","verbs":["装入","放入"],"pattern":"(?:皮样|皮革|干样).*?(?:装入|放入)(?:到)?滤纸筒","operations":["robot.meta.insert_extraction_sample"],"purpose":"滤纸筒装入皮革样品"},
+    {"id":"extraction_lab.3","verbs":["调节加热"],"pattern":"抽提工位|抽提瓶","operations":["extraction_heater.meta.set_temperature"],"purpose":"设置抽提工位加热条件"},
+    {"id":"extraction_lab.4","verbs":["检查"],"pattern":"连接处.*严密","operations":["robot.meta.inspect_extraction_assembly"],"purpose":"检查抽提装置连接"},
+    {"id":"extraction_lab.5","verbs":["加热","开启加热装置"],"pattern":"抽提工位|抽提瓶","operations":["extraction_heater.meta.start"],"purpose":"启动抽提工位加热"},
+    {"id":"extraction_lab.6","verbs":["停止加热"],"pattern":"抽提工位|抽提瓶","operations":["extraction_heater.meta.stop"],"purpose":"停止抽提工位加热"}
+  ]
+}

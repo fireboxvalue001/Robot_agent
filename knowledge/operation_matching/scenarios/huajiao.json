@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "backend/planner/build_huajiao_data.py: empty_flask / discard / collect / primary_volume",
+  "approval": "用户确认建立场景匹配库并复用已有编排，仅限所列对象和用途",
+  "names": [
+    "花椒麻度检测",
+    "花椒麻度测定"
+  ],
+  "rules": [
+    {"id":"huajiao.1","verbs":["放上","放到"],"pattern":"锥形瓶.*天平","operations":["robot.meta.envelop_grasp","robot.meta.move_grasped_object","robot.meta.release_object"],"purpose":"将锥形瓶移至天平"},
+    {"id":"huajiao.2","verbs":["弃去"],"pattern":"(?:初滤液|最先流出.*滤液)","operations":["filtration_station.meta.collect_volume"],"purpose":"将初滤液收集至废液容器"},
+    {"id":"huajiao.3","verbs":["收集"],"pattern":"后续滤液","operations":["filtration_station.meta.collect_volume"],"purpose":"保留后续滤液，移取量不等于收集量"},
+    {"id":"huajiao.4","verbs":["补加"],"pattern":"甲醇.*总体积达到","operations":["volumetric_station.meta.fill_to_mark"],"purpose":"按规定总体积定容，不将总体积作为加液量"}
+  ]
+}

@@ -5,6 +5,7 @@ const META_OPERATION_PATH = "data/meta-operations.json";
 const SPATIAL_LOCATION_PATH = "data/spatial-locations.json";
 const DEFAULT_CHECKIN_LOCATION = "lab.location.sample_checkin_station";
 const DEFAULT_VD10_LOCATION = "lab.location.vd10_station";
+const VISUAL_INSPECTION_ID = "robot.meta.inspect_sample_appearance";
 const FOUNDATION_OPERATION_IDS = new Set([
   "robot.meta.heat_sample",
   "robot.meta.mix_sample",
@@ -1203,6 +1204,7 @@ function renderLibrary() {
     const devices = instrumentDefinitions.filter(instrument =>
       instrument.id === operation.instrument_id || operation.related_instrument_ids.includes(instrument.id));
     const text = [operation.name, operation.meta_operation_id, operation.description, ...operation.aliases,
+      ...(operation.inputs?.properties?.inspection_item?.enum || []),
       ...operation.supported_objects, ...operation.control_requirements, ...devices.map(device => device.name)];
     return !query || text.join(" ").toLowerCase().includes(query);
   };
@@ -1211,8 +1213,8 @@ function renderLibrary() {
   const categorySections = Object.entries(CATEGORY_INFO).map(([category, info]) => {
     const items = metaOperations.filter(operation => operation.category === category && matches(operation)).sort((left, right) => {
       if (left.is_legacy_composite !== right.is_legacy_composite) return left.is_legacy_composite ? 1 : -1;
-      const leftPriority = FOUNDATION_OPERATION_IDS.has(left.meta_operation_id) ? 0 : 1;
-      const rightPriority = FOUNDATION_OPERATION_IDS.has(right.meta_operation_id) ? 0 : 1;
+      const leftPriority = left.meta_operation_id === VISUAL_INSPECTION_ID ? -1 : FOUNDATION_OPERATION_IDS.has(left.meta_operation_id) ? 0 : 1;
+      const rightPriority = right.meta_operation_id === VISUAL_INSPECTION_ID ? -1 : FOUNDATION_OPERATION_IDS.has(right.meta_operation_id) ? 0 : 1;
       return leftPriority - rightPriority;
     });
     const hasMatchingDevice = category === "instrument" && instrumentDefinitions.some(instrument =>
@@ -2245,6 +2247,7 @@ function renderFlowCard(step, index, validation, physicalStage) {
 
 function formatParameterSummary(params) {
   const labels = {
+    inspection_item: "检测内容",
     target_count: "数量",
     source_object_id: "来源容器编号",
     target_object_id: "目标容器编号",

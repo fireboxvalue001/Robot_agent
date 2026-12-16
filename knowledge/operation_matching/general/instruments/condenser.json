@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"condenser.1","verbs":["开启冷凝水"],"pattern":"开启冷凝水","operations":["condenser.meta.open_water"],"purpose":"开启冷凝水"},
+    {"id":"condenser.2","verbs":["关闭冷凝水"],"pattern":"关闭冷凝水","operations":["condenser.meta.close_water"],"purpose":"关闭冷凝水"},
+    {"id":"condenser.3","verbs":["关闭"],"pattern":"关闭冷凝水","operations":["condenser.meta.close_water"],"purpose":"关闭冷凝水"}
+  ]
+}

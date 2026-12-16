@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"drying_oven.1","verbs":["烘干","复烘","干燥"],"pattern":"烘箱","operations":["drying_oven.meta.start"],"purpose":"启动烘箱"},
+    {"id":"drying_oven.2","verbs":["停止加热"],"pattern":"烘箱","operations":["drying_oven.meta.stop"],"purpose":"停止烘箱加热"}
+  ]
+}

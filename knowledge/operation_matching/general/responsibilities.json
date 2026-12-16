@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "backend/workflow_docs/matching.py 迁移前的匹配规则；仅用于编排建议",
+  "approval": "用户同意迁移既有匹配规则，非实验方法或执行批准",
+  "rules": [
+    {"id":"responsibilities.1","type":"CONTROL","pattern":"如果|否则|若|直至|直到|重复|循环|满足后|超时|再次|待.+后|当.+时"},
+    {"id":"responsibilities.2","type":"NOTICE","pattern":"^(?:注：|注意：|其中，|目前实际操作：|上述|随后进行第)|^[^，。；]{0,12}(?:不得|禁止)"},
+    {"id":"responsibilities.3","type":"EXPLANATION","pattern":"^(?:这里的|参考资料为|资料中.*仅为参考|取样量以|目标值.*代替|读到数值只表示|当前系统将|按仪器说明及确认方法操作)|须符合.*要求|是否需要.*按确认方法"},
+    {"id":"responsibilities.4","type":"LOGIC","pattern":"^(?:并?确认结果大于|先?检查读数是否有效|明确本次目标|读数无效.*停止.*计算|.*须保持可比较条件)"},
+    {"id":"responsibilities.5","type":"RECORD","pattern":"记录(?:实际)?(?:吸光度|回归关系|[^，。；]{0,16}质量|测量结果|读数)|吸光度并保存实际记录|称量值和样品标识关联保存|保留样品标识、测量条件和读数有效性信息"}
+  ]
+}

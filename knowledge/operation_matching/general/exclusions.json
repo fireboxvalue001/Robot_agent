@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "backend/workflow_docs/matching.py 迁移前的匹配规则；仅用于编排建议",
+  "approval": "用户同意迁移既有匹配规则，非实验方法或执行批准",
+  "rules": [
+    {"id":"exclusions.1","type":"NEGATED","pattern":"(?:禁止|无需|不得|不要|避免|不必|不需要|不应|不可|不能|不自动|不使用|不用|不据)[^，。；]*$"},
+    {"id":"exclusions.2","type":"STOP","pattern":"停止|关闭|关停|停用|终止"},
+    {"id":"exclusions.3","type":"START","pattern":"开启|打开|启动|开始"}
+  ]
+}

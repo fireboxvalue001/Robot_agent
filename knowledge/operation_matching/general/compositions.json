@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "backend/workflow_docs/matching.py 迁移前的匹配规则；仅用于编排建议",
+  "approval": "用户同意迁移既有匹配规则，非实验方法或执行批准",
+  "rules": [
+    {"id":"compositions.1","trigger":"water_bath.meta.start","before":["water_bath.meta.set_temperature"],"condition":"one_temperature"},
+    {"id":"compositions.2","trigger":"drying_oven.meta.start","before":["drying_oven.meta.set_temperature"],"condition":"one_temperature"}
+  ]
+}

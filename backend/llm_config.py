@@ -12,7 +12,7 @@ import tempfile
 import threading
 import uuid
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 from typing import Literal
 
@@ -27,11 +27,22 @@ class ConfigurationError(ValueError):
 
 class ModelProfile(StrictModel):
     model: str = Field(min_length=1, max_length=160)
-    temperature: float = Field(default=0.0, ge=0, le=2)
+    temperature: float | None = Field(default=0.0, ge=0, le=2)
     max_tokens: int = Field(default=8192, ge=512, le=32768)
     timeout_seconds: int = Field(default=60, ge=1, le=180)
     json_mode: bool = True
-    request_style: Literal['standard', 'openai', 'qwen'] = 'standard'
+    request_style: Literal['standard', 'deepseek', 'openai', 'qwen', 'kimi', 'glm'] = 'standard'
+    thinking: Literal['auto', 'enabled', 'disabled'] | None = None
+
+
+class ProfileEdit(StrictModel):
+    profile_id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')
+    action: Literal['save', 'activate', 'remove']
+    expected_revision: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=80)
+    base_url: str = Field(min_length=1, max_length=500)
+    api_key: SecretStr = Field(default=SecretStr(''), max_length=4096)
+    profile: ModelProfile
 
 
 class ConnectionSettings(StrictModel):
@@ -55,11 +66,43 @@ class Connection:
     api_key: str = field(repr=False)
     revision: str = 'environment'
     source: str = 'environment'
+    entries: dict = field(default_factory=dict, repr=False)
+    active_id: str = ''
 
     def public(self):
-        return {'name': self.name, 'base_url': self.base_url, 'default_model': self.default_model,
+        result = {'name': self.name, 'base_url': self.base_url, 'default_model': self.default_model,
                 'profiles': copy.deepcopy(self.profiles), 'has_key': bool(self.api_key),
                 'revision': self.revision, 'source': self.source}
+        if self.entries:
+            result.update(active_id=self.active_id, entries={
+                key: dict(name=c.name, base_url=c.base_url, profile=default_profile(c), has_key=bool(c.api_key))
+                for key,c in self.entries.items()})
+        return result
+
+
+def editable(connection):
+    """Give the legacy default a stable name; 'default' always follows the active route."""
+    if connection.entries:
+        return connection
+    entries = {}
+    active = ''
+    for key, profile in connection.profiles.items():
+        if key == 'default':
+            key = 'primary'
+            while key in connection.profiles:
+                key += '_'
+        if profile['model'] == connection.default_model and not active:
+            active = key
+        entries[key] = replace(connection, default_model=profile['model'], profiles={'default':profile})
+    return replace(connection, entries=entries, active_id=active)
+
+
+def assemble(entries, active, revision):
+    if not 1 <= len(entries) <= 12 or active not in entries or 'default' in entries:
+        raise ConfigurationError('请保留 1 至 12 个配置，并指定有效的默认模型。')
+    profiles = {'default':default_profile(entries[active])}
+    profiles.update({key:default_profile(c) for key,c in entries.items()})
+    return replace(entries[active], profiles=profiles, entries=entries, active_id=active, revision=revision)
 
 
 def validate_url(value, *, resolve=False):
@@ -192,6 +235,14 @@ class ConfigStore:
             if path.stat().st_size > 100000:
                 raise ValueError()
             envelope = json.loads(path.read_text(encoding='utf-8'))
+            if envelope.get('format') == 'server-file-v2':
+                entries = {}
+                active = envelope['active_id']
+                for key, data in {**envelope['alternates'],active:envelope['connection']}.items():
+                    edit = ProfileEdit.model_validate(dict(data, profile_id=key, action='save',
+                                                           expected_revision=envelope['revision']))
+                    entries[key] = self._entry(edit, None, envelope['revision'])
+                return assemble(entries, active, envelope['revision'])
             if envelope.get('format') == 'server-file-v1':
                 data = envelope['connection']
             else:
@@ -208,11 +259,43 @@ class ConfigStore:
         except Exception:
             raise ConfigurationError('统一配置无法读取；未回退到其他密钥，请由管理员检查配置。') from None
 
+    @staticmethod
+    def _entry(edit, previous, revision):
+        url = validate_url(edit.base_url)
+        if url.endswith('/chat/completions'):
+            raise ConfigurationError('请填写根地址，去掉末尾 /chat/completions。')
+        if re.search(r'[\x00-\x1f]', edit.profile.model) or edit.profile_id == 'default':
+            raise ConfigurationError('模型名称无效或使用了保留编号 default。')
+        secret = edit.api_key.get_secret_value().strip()
+        if not secret and previous:
+            if previous.base_url != url:
+                raise ConfigurationError('地址已更换，请重新填写对应的 API-Key。')
+            secret = previous.api_key
+        validate_key(secret)
+        return Connection(edit.name,url,edit.profile.model,{'default':edit.profile.model_dump()},
+                          secret,revision,'saved')
+
     def candidate(self, update, current=None):
         current = current or self.read()
         if update.expected_revision != current.revision:
             raise ConfigurationError('配置已被修改，请重新读取后再保存或测试。')
+        if isinstance(update, ProfileEdit):
+            old = editable(current)
+            revision = uuid.uuid4().hex
+            entries = dict(old.entries) if current.api_key else {}
+            if update.action == 'remove':
+                if update.profile_id == old.active_id or update.profile_id not in entries:
+                    raise ConfigurationError('不能删除当前默认模型或不存在的配置。')
+                del entries[update.profile_id]
+            else:
+                entries[update.profile_id] = self._entry(update, entries.get(update.profile_id), revision)
+            active = update.profile_id if update.action == 'activate' or not current.api_key else old.active_id
+            return assemble(entries, active, revision)
+        if current.entries:
+            raise ConfigurationError('已启用多模型配置，请刷新页面后按配置编号保存。')
         validate_settings(update)
+        if not update.api_key.get_secret_value().strip() and validate_url(update.base_url) != current.base_url:
+            raise ConfigurationError('地址已更换，请重新填写对应的 API-Key。')
         key = update.api_key.get_secret_value().strip() or current.api_key
         validate_key(key)
         return Connection(update.name, validate_url(update.base_url), update.default_model,
@@ -223,14 +306,23 @@ class ConfigStore:
             candidate = self.candidate(update)
             settings = {k: v for k, v in candidate.public().items() if k in ConnectionSettings.model_fields}
             data = {'settings': settings, 'api_key': candidate.api_key, 'revision': candidate.revision}
+            envelope = {'format':'server-file-v1','connection':data}
+            if candidate.entries:
+                records = {key:dict(name=c.name, base_url=c.base_url, profile=default_profile(c),
+                                    api_key=c.api_key) for key,c in candidate.entries.items()}
+                envelope = dict(format='server-file-v2', revision=candidate.revision, active_id=candidate.active_id,
+                                connection=records.pop(candidate.active_id), alternates=records)
+            encoded = json.dumps(envelope,ensure_ascii=False).encode()
+            if len(encoded)>100000:
+                raise ConfigurationError('模型配置过大，请减少配置项。')
             path = self.path()
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             temporary = None
             try:
-                with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
+                with tempfile.NamedTemporaryFile(mode='wb', dir=path.parent, delete=False) as stream:
                     temporary = Path(stream.name)
                     os.chmod(temporary, 0o600)
-                    json.dump({'format': 'server-file-v1', 'connection': data}, stream, ensure_ascii=False)
+                    stream.write(encoded)
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, path)

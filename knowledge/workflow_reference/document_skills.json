@@ -1,0 +1,15 @@
+{
+  "version": "1.1",
+  "skills": [
+    {"id":"read","outputs":["sources","blocks"]},
+    {"id":"extract","outputs":["equipment","materials"]},
+    {"id":"parentheses","step":["annotations"]},
+    {"id":"references","outputs":["rules","terms"]},
+    {"id":"apparatus","outputs":["apparatus_review"]},
+    {"id":"structure","outputs":["phases","ordering_issues"],"step":["parameters","requires","branch_evidence"]},
+    {"id":"actions","step":["actions","source","text"]},
+    {"id":"plain_language_and_action_boundaries","step":["display_lines"]},
+    {"id":"coverage","outputs":["catalog","actions"]},
+    {"id":"export","outputs":["execution_allowed","questions","status","version","name"]}
+  ]
+}

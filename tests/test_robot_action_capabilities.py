@@ -19,7 +19,7 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
         cls.library = json.loads((ROOT / "data/meta-operations.json").read_text(encoding="utf-8"))
         cls.schema = json.loads((ROOT / "schemas/meta-operation-library.schema.json").read_text(encoding="utf-8"))
         cls.by_id = {item["id"]: item for item in cls.library["meta_operations"]}
-        cls.actions = [item for item in cls.by_id.values() if item.get("extensions", {}).get("operation_granularity") == "single_action" and not item.get("extensions", {}).get("scenario")]
+        cls.actions = [item for item in cls.by_id.values() if item.get("extensions", {}).get("operation_granularity") == "single_action" and not item.get("extensions", {}).get("scenario") and not item.get("extensions", {}).get("apparatus_interface")]
 
     def valid_input(self, name, values):
         return Draft202012Validator(self.by_id[f"robot.meta.{name}"]["inputs"]).is_valid(values)
@@ -101,7 +101,7 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
         for scenario_id, expected_count in [("vd10_single_sample_demo", 5), ("liquid_transfer_demo", 1)]:
             store = KnowledgeStore(scenario_id=scenario_id)
             self.assertEqual(len(store.scenario["operations"]), expected_count)
-        self.assertEqual(store.metadata()["source_operation_count"], 124)
+        self.assertEqual(store.metadata()["source_operation_count"], 132)
 
 
 if __name__ == "__main__":

@@ -16,16 +16,28 @@ def chat(connection, profile, messages):
         raise ConfigurationError('尚未配置统一API-Key，请打开页面顶部的API配置。')
     validate_url(connection.base_url, resolve=connection.source == 'saved')
     style = profile.get('request_style', 'standard')
-    if style not in {'standard', 'openai', 'qwen'}:
+    if style not in {'standard', 'deepseek', 'openai', 'qwen', 'kimi', 'glm'}:
         raise ConfigurationError('请求参数类型不受支持。')
     payload = {'model': profile['model'], 'messages': messages, 'stream': False}
+    thinking = profile.get('thinking') or ('disabled' if style=='qwen' else 'auto')
+    if thinking not in {'auto','enabled','disabled'}:
+        raise ConfigurationError('思考模式无效。')
     if style == 'openai':
         payload['max_completion_tokens'] = profile['max_tokens']
+        if thinking != 'auto':
+            payload['reasoning_effort'] = 'medium' if thinking=='enabled' else 'none'
     else:
-        payload['temperature'] = profile.get('temperature', 0)
         payload['max_tokens'] = profile['max_tokens']
-    if style == 'qwen':
-        payload['enable_thinking'] = False
+        if style != 'kimi' and profile.get('temperature',0) is not None and not (
+                style=='deepseek' and thinking!='disabled'):
+            payload['temperature'] = profile.get('temperature',0)
+        if thinking != 'auto':
+            if style=='qwen':
+                payload['enable_thinking'] = thinking=='enabled'
+            elif style in {'deepseek','kimi','glm'}:
+                payload['thinking'] = {'type':thinking}
+            else:
+                raise ConfigurationError('通用接口不指定思考模式，请改为跟随模型。')
     if profile.get('json_mode', True):
         payload['response_format'] = {'type': 'json_object'}
     request = urllib.request.Request(connection.base_url + '/chat/completions',

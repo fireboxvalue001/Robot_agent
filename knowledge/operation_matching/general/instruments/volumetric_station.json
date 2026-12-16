@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"volumetric_station.1","verbs":["定容"],"pattern":"定容","operations":["volumetric_station.meta.fill_to_mark"],"purpose":"用指定溶剂定容至目标刻度"},
+    {"id":"volumetric_station.2","verbs":["补足至"],"pattern":"补足至","operations":["volumetric_station.meta.fill_to_mark"],"purpose":"用指定溶剂定容至目标刻度"}
+  ]
+}

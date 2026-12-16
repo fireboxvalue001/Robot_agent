@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .llm_config import ConfigurationError, SettingsUpdate, config_store, default_profile
+from .llm_config import ConfigurationError, ProfileEdit, SettingsUpdate, config_store, default_profile, editable
 from .llm_transport import chat
 
 router = APIRouter(prefix='/api/llm-config', tags=['unified-model-settings'])
@@ -58,7 +58,9 @@ async def update_body(request):
         if len(body) > 32000:
             raise HTTPException(413, '配置内容过大。')
     try:
-        return SettingsUpdate.model_validate(json.loads(body))
+        payload = json.loads(body)
+        schema = ProfileEdit if isinstance(payload, dict) and 'profile_id' in payload else SettingsUpdate
+        return schema.model_validate(payload)
     except (ValidationError, ValueError, TypeError):
         # Default validation errors include submitted values, which may contain credentials.
         raise HTTPException(422, '配置格式无效，请检查地址、默认模型、模型列表和高级参数。') from None
@@ -68,7 +70,7 @@ async def update_body(request):
 def read_settings(request: Request):
     admin_required = authorize(request)
     try:
-        public = config_store.read().public()
+        public = editable(config_store.read()).public()
         public['admin_required'] = admin_required
         public['storage_notice'] = '测试模式：配置仅保存于服务端普通文件，不绑定Windows账号，不需要加密主密钥；请勿分享该文件。'
         return public
@@ -92,9 +94,12 @@ async def test_settings(request: Request):
     update = await update_body(request)
     try:
         config = config_store.candidate(update)
+        if isinstance(update, ProfileEdit):
+            if update.action == 'remove':
+                raise ConfigurationError('删除操作不能用于测试。')
+            config = config.entries[update.profile_id]
         profile = default_profile(config)
-        profile['max_tokens'] = min(profile['max_tokens'], 1024 if profile.get('request_style') == 'openai' else 32)
-        profile['timeout_seconds'] = min(profile['timeout_seconds'], 30)
+        profile['max_tokens'] = min(profile['max_tokens'], 2048)
         body = await run_in_threadpool(chat, config, profile,
             [{'role': 'user', 'content': 'Return a JSON object with a single field: {"ok":true}.'}])
         content = json.loads(body['choices'][0]['message']['content'])

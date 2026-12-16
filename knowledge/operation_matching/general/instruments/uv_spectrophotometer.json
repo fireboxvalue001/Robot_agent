@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "approved",
+  "source": "data/meta-operations.json；原文档匹配规则",
+  "approval": "用户确认通用仪器知识与专用场景分开，沿用已有操作映射",
+  "rules": [
+    {"id":"uv_spectrophotometer.1","verbs":["绘制标准曲线"],"pattern":"绘制标准曲线","operations":["uv_spectrophotometer.meta.fit_standard_curve"],"purpose":"根据标准点数据拟合回归方程"},
+    {"id":"uv_spectrophotometer.2","verbs":["设置空白参比"],"pattern":"设置空白参比","operations":["uv_spectrophotometer.meta.set_blank"],"purpose":"使用指定空白液设置参比"},
+    {"id":"uv_spectrophotometer.3","verbs":["读取","测量"],"pattern":"吸光度","operations":["uv_spectrophotometer.meta.read_absorbance"],"purpose":"读取指定样品吸光度"}
+  ]
+}

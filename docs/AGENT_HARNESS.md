@@ -45,7 +45,7 @@ AGENT_HARNESS_BASE_URL=https://你的兼容网关/v1
 AGENT_HARNESS_MODEL_PROFILES={"model_a":{"model":"实际可用模型名称A","temperature":0.0,"max_tokens":8192,"timeout_seconds":60,"json_mode":true},"model_b":{"model":"实际可用模型名称B","temperature":0.0,"max_tokens":8192,"timeout_seconds":60,"json_mode":false}}
 ```
 
-示例名称需替换为网关实际支持的模型。所有配置共享一个网关和密钥；跨厂商实验需使用支持这些模型的统一兼容网关。浏览器仅能选择服务端白名单，不提交密钥、网关地址或任意模型名。网关默认必须HTTPS，禁止自动重定向；仅本地测试可显式启用 `AGENT_HARNESS_ALLOW_LOCAL_MODEL=true`。
+示例名称需替换为网关实际支持的模型。上述环境变量配置共享一个网关和密钥。也可通过[统一API配置](UNIFIED_API_SETTINGS.md)分别登记不同厂商的地址、密钥和模型，审查时按角色选择配置编号。审查窗口仅能选择服务端白名单，不提交密钥、网关地址或任意模型名。网关默认必须HTTPS，禁止自动重定向；仅本地测试可显式启用 `AGENT_HARNESS_ALLOW_LOCAL_MODEL=true`。
 
 不同模型可分别设置JSON模式、输出上限和超时，不支持的功能应在配置中关闭。不会因调用失败自动切换模型或回退到规则结果。每项智能体最多尝试两次，失败和拒收原因保留；大流程应根据实际模型调整输出上限，截断响应不作为有效结果。
 
