@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="707" viewBox="0 0 1240 707" role="img" aria-labelledby="title desc">
+<title id="title">油脂抽提最小实物测试场景平面示意图</title>
+<desc id="desc">俯视工作台。左侧备料，中间组装，右侧复称，归位区在备料区上方、靠工作台后侧。抽提瓶从归位区移至组装台，再移至电子秤和结果托盘。箭头仅表示物流顺序。</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#854508"/></marker>
+  <style>
+    text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#172b3c}
+    .heading{font-size:33px;font-weight:700}.sub{font-size:17px;fill:#4a5f70}
+    .zone{font-size:22px;font-weight:700}.label{font-size:17px}.small{font-size:15px}
+    .strong{font-weight:700}.orange{fill:#854508}.muted{fill:#4a5f70}
+    .item{fill:white;stroke:#adc0cc}.arrow{fill:none;stroke:#854508;stroke-width:3;marker-end:url(#arrow)}
+  </style>
+</defs>
+<rect width="1240" height="707" fill="#f3f6fa"/>
+<text class="heading" x="49" y="61">油脂抽提最小实物测试场景</text>
+<text class="sub" x="51" y="95">工作台俯视示意 · 非比例图 · 常温清水测试，不加热</text>
+<rect x="48" y="119" width="1144" height="430" rx="20" fill="#fff" stroke="#7890a2" stroke-width="2"/>
+<text x="1165" y="151" text-anchor="end" class="small strong muted">工作台后侧</text>
+<rect x="500" y="142" width="240" height="62" rx="13" fill="#233d53"/>
+<circle cx="534" cy="173" r="15" fill="none" stroke="#fff" stroke-width="2"/><circle cx="534" cy="173" r="5" fill="#fff"/>
+<text x="559" y="169" class="label strong" fill="#fff" style="fill:white">机械臂固定底座</text>
+<text x="559" y="190" class="small" style="fill:#e1ecf6">末端夹具夹取并转移器件</text>
+
+<rect x="76" y="238" width="280" height="264" rx="14" fill="#edf6ff" stroke="#89b2d6"/>
+<text x="95" y="274" class="zone">A备料区</text>
+<rect class="item" x="96" y="298" width="240" height="43" rx="7"/><text x="113" y="325" class="label">料杯（可装填的小块）</text>
+<rect class="item" x="96" y="353" width="240" height="43" rx="7"/><text x="113" y="380" class="label">滤纸筒（装料）</text>
+<rect class="item" x="96" y="408" width="240" height="43" rx="7"/><text x="113" y="435" class="label">带嘴水杯（清水）</text>
+<text x="97" y="480" class="small muted">加料后，机械臂将滤纸筒送往B区</text>
+
+<rect x="410" y="238" width="414" height="264" rx="14" fill="#eaf7ee" stroke="#86b69a"/>
+<text x="430" y="274" class="zone">B组装区</text>
+<text x="803" y="272" text-anchor="end" class="small muted">模拟通风橱工位</text>
+<rect x="432" y="296" width="370" height="155" rx="11" fill="#f9fdf9" stroke="#5d9274" stroke-dasharray="7 5"/>
+<text x="449" y="321" class="small strong">托盘2(防溢托盘) · 只接洒漏清水</text>
+<rect class="item" x="449" y="337" width="162" height="83" rx="7"/>
+<text x="530" y="365" text-anchor="middle" class="label strong">抽提瓶</text>
+<text x="530" y="390" text-anchor="middle" class="small">支撑底座托住瓶身</text>
+<rect class="item" x="623" y="337" width="161" height="83" rx="7"/>
+<text x="703" y="362" text-anchor="middle" class="label strong">索氏提取器、冷凝管</text>
+<text x="703" y="389" text-anchor="middle" class="small">支架承托，固定夹稳住</text>
+<text x="432" y="480" class="small muted">组装、放入滤纸筒、倒水、拆卸均在此处</text>
+
+<rect x="875" y="238" width="289" height="264" rx="14" fill="#f3effc" stroke="#b2a2d3"/>
+<text x="895" y="274" class="zone">C复称区</text>
+<rect class="item" x="895" y="298" width="249" height="43" rx="7"/><text x="913" y="325" class="label">塑料盒（模拟烘干、冷却）</text>
+<rect class="item" x="895" y="353" width="249" height="43" rx="7"/><text x="913" y="380" class="label">电子秤</text>
+<path class="arrow" d="M1020 396 V419"/>
+<rect class="item" x="895" y="420" width="249" height="43" rx="7"/><text x="913" y="447" class="label strong">托盘1(结果托盘)</text>
+<path class="arrow" d="M824 374 H894"/>
+
+<rect x="76" y="142" width="280" height="78" rx="14" fill="#fef4e7" stroke="#c39a64"/>
+<text x="95" y="174" class="zone">D归位区</text>
+<text x="95" y="201" class="small">空抽提瓶、冷凝管、索氏提取器</text>
+<path class="arrow" d="M356 202 H458 V237"/>
+<text x="364" y="191" class="small orange">夹取空抽提瓶</text>
+<path d="M356 378 H405" fill="none" stroke="#57728b" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="72" y="530" class="small strong muted">工作台前侧</text>
+
+<rect x="48" y="567" width="1144" height="49" rx="9" fill="#e3eaf1"/>
+<text x="72" y="598" class="label"><tspan class="strong">台外操作侧</tspan><tspan dx="22">电脑、操作员和急停设在机械臂运动范围外</tspan></text>
+<text x="51" y="653" class="label orange strong">抽提瓶流向：D归位区 → B组装区 → C复称区电子秤 → 托盘1(结果托盘)</text>
+<text x="51" y="684" class="small muted">实线箭头为抽提瓶的转移顺序，虚线连线为备料至组装。均不表示机械臂实际轨迹或安全边界。</text>
+</svg>

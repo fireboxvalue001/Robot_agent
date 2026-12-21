@@ -111,7 +111,7 @@ global.fetch = async (resource, options = {}) => {
       return { ok: true, json: async () => ({
         schema_version: "0.2.0", plan_id: "plan_liquid_ai", workflow_id: request.workflow_id,
         status: "logical_pass", issues: [], physical_status: "not_evaluated", execution_allowed: false,
-        knowledge: { source_library_id: "autolab.vd10.meta_operations", source_library_version: "1.13.0" },
+        knowledge: { source_library_id: "autolab.vd10.meta_operations", source_library_version: "1.14.0" },
         generation: { runtime: request.model_mode === "deepseek" ? "deepseek_api" : "deterministic", network_inference: request.model_mode === "deepseek" },
         steps: [{ step_id: "s01", operation_id: "robot.meta.transfer_liquid", operation_version: "1.0.0", name: "容器间定量移液",
           parameters: { source_object_id: "bottle_1", target_object_id: "bottle_2", source_object_name: "瓶子1", target_object_name: "瓶子2", volume_ml: 10 }, depends_on: [] }]
@@ -143,7 +143,7 @@ global.fetch = async (resource, options = {}) => {
         execution_allowed: false,
         knowledge: {
           source_library_id: "autolab.vd10.meta_operations",
-          source_library_version: "1.13.0",
+          source_library_version: "1.14.0",
           sha256: "test"
         },
         steps: operationIds.map((operationId, index) => ({
@@ -258,7 +258,7 @@ setTimeout(async () => {
   const parseButton = elements.get("parse-intent");
   const defaultText = elements.get("intent-input").value;
 
-  assert(elements.get("operation-count").textContent === "132 项", "the interface should show single actions and compatibility entries");
+  assert(elements.get("operation-count").textContent === "135 项", "the interface should show single actions and compatibility entries");
   for (const name of ["捣碎罐（配捣棒）", "抽水泵", "微波炉", "触控屏", "持捣棒单次捣压样品", "机械臂单次点击触控屏"]) {
     assert(elements.get("operation-library").innerHTML.includes(name), `apparatus must be visible: ${name}`);
   }
@@ -592,7 +592,7 @@ setTimeout(async () => {
       experimentName: "VD10检测", steps: [], parameters: {}, timestamp: Date.now(),
       operationChain: {
         contractVersion: "1.0.0", planId: "plan_external",
-        capabilityLibrary: { id: "autolab.vd10.meta_operations", version: "1.13.0", checksum: "sha256:test" },
+        capabilityLibrary: { id: "autolab.vd10.meta_operations", version: "1.14.0", checksum: "sha256:test" },
         operations: [
           {
             stepId: "external_001", sequence: 1, metaOperationId: "robot.meta.aliquot_sample",

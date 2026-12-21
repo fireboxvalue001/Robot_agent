@@ -1,0 +1,283 @@
+"""Source-bounded interpretation of document requirements, independent of experiment names."""
+import re
+from collections import defaultdict
+
+
+UV = 'uv_spectrophotometer.meta.'
+READ = UV+'read_absorbance'
+BLANK = UV+'set_blank'
+FIT = UV+'fit_standard_curve'
+CONCENTRATION = UV+'calculate_concentration'
+CONTENT = UV+'convert_sample_content'
+STANDARD = re.compile(r'标准(?:溶)?液|(?:已知|不同)浓度的?对照液')
+ABS = re.compile('吸光度|吸光值')
+CURVE = re.compile('标准曲线|校准曲线|回归方程')
+BLANK_USE = re.compile(r'(?:使用|以|用)[^，,。；;]{1,28}?(?:做|作|作为|用作)空白(?:对照|参比)')
+REGRESSION = re.compile(r'吸光(?:度|值)(?:数据)?(?:代入|带入)[^，。；;]{0,16}(?:标准曲线|校准曲线|回归方程)')
+REPEAT = re.compile('再次|重新|另取|第二次|重复|分别|平行|再取')
+VESSEL = re.compile('称量瓶|抽提瓶|烧瓶|试管|样品瓶|烧杯|容量瓶|滤纸筒|坩埚')
+STATION = re.compile('烘箱|干燥器|水浴锅|加热工位|抽提室|密闭容器|试管架|托盘')
+
+
+def merge_lid_positions(rows, text, tools):
+    """Open/offset describes one registered lid position, not two successive moves."""
+    vessels=set(VESSEL.findall(text)) or set(VESSEL.findall(tools))
+    if vessels!={'称量瓶'} or re.search('螺纹|旋盖|拧开|旋开',text):
+        return
+    for match in re.finditer(r'瓶盖(?:子)?(?:打开(?:或|或者))?错开(?:后)?放置',text):
+        parts=[r for r in rows if r['verb'] in ('打开','放置')
+               and match.start()<=r['position']<match.end()]
+        if not parts or parts[-1]['verb']!='放置':
+            continue
+        parts[0].update(verb='错开放置瓶盖',target='robot.meta.place_vessel_lid',
+                        placement_state='open_offset',display_verb='将称量瓶瓶盖错开放置',
+                        origin_ids=[oid for part in parts for oid in part['origin_ids']])
+        for duplicate in parts[1:]:
+            rows.remove(duplicate)
+
+
+def link_drying_equipment(phases, by_step):
+    """Resolve equipment only; never inherit temperature, duration or completion."""
+    ovens={}
+    for phase in phases:
+        steps=phase['instructions']
+        body=' '.join(s['text'] for s in steps)
+        if re.search('真空|冷冻|风干|自然干燥|水浴|红外|微波|干燥箱|不用烘箱|不使用烘箱',body):
+            continue
+        for i,step in enumerate(steps):
+            text=step['text']
+            source=step['source'].split('-',1)[0]
+            vessels=set(VESSEL.findall(text))
+            temps=re.findall(r'(\d+(?:\.\d+)?)\s*(?:℃|°C)',text)
+            if (len(vessels)==len(temps)==1 and re.search(r'(?:放入|置于|转入)[^，。；]*烘箱',text)
+                    and any(r.get('verb') in ('放入','置于','转入') for r in by_step[step['id']])
+                    and not re.search('禁止|不得|无需|不放入|避免',text)):
+                ovens[source,next(iter(vessels)),temps[0]]=text
+            if '烘箱' in body or len(temps)!=1 or not re.search('干燥|烘干',text):
+                continue
+            # Require the same vessel, a matching explicit temperature AND a
+            # later repeat in this drying cycle. A temperature alone is ambiguous.
+            vessels=set(VESSEL.findall(' '.join(s['text'] for s in steps[:i+1]
+                                                if s['source'].split('-',1)[0]==source)))
+            if len(vessels)!=1:
+                continue
+            evidence=ovens.get((source,next(iter(vessels)),temps[0]))
+            if not evidence:
+                continue
+            cycle=[]
+            for item in steps[i:]:
+                if item['source'].split('-',1)[0]!=source or (item!=step and re.search('首次|转入其他|更换',item['text'])):
+                    break
+                if set(VESSEL.findall(item['text']))-vessels:
+                    break
+                cycle.extend(r for r in by_step[item['id']] if r['verb'] in ('干燥','烘干','复烘'))
+            if cycle and cycle[0]['step_id']==step['id'] and any(r['verb']=='复烘' for r in cycle[1:]):
+                for row in cycle:
+                    row.update(target='drying_oven.meta.start',evidence=evidence,purpose='按原文干燥或复烘')
+
+
+def handling(row, previous):
+    text,verb=row['context'],row['verb']
+    if verb=='记录' and re.search('加入量|抽提时间|总量|循环次数|加热设定',text):
+        row.update(kind='数据记录',owner='data_management')
+    elif verb=='编号' and re.search('编号与.+一致',text):
+        row.update(kind='流程控制')
+    elif verb=='准备' and re.search('准备.+平行样',text):
+        row.update(kind='流程控制')
+    elif verb=='安装' and re.fullmatch(r'依次完成.+工位的安装。?',text):
+        row.update(kind='流程控制')
+    elif verb=='冷却' and re.search('冷却[、和]|冷却后',text):
+        row.update(kind='流程控制')
+    elif verb=='待识别操作' and re.match('保持.+直立，避免',text):
+        row.update(kind='流程控制')
+    elif verb=='暂存' and re.search('置于.+中暂存',text):
+        row.update(kind='流程控制')
+    elif verb=='平铺' and re.search('皮样|皮革|固体',previous):
+        row.update(target='robot.meta.spread_solid_sample',evidence=previous)
+    elif verb=='漂洗' and (VESSEL.search(row['tools']+text) or
+                         ('清洗' in previous and VESSEL.search(previous) and re.fullmatch(r'(?:充分)?漂洗[、，。]?.*',text))):
+        row.update(target='robot.meta.rinse_vessel',purpose='按原文执行漂洗，与前一次清洗分开')
+    elif verb in ('放入','转入','置于','放回','放置','取出'):
+        before=text[:row['offset']]
+        after=text[row['offset']+len(verb):]
+        if (verb!='取出' and re.match(r'(?:到|在)?(?:已恒重的?|洁净的?|干燥的?)?(?:称量瓶|烧杯|试管|样品瓶|坩埚)',after)
+                and not re.search('溶液|粉末|液体|提取液',before)):
+            if re.search(r'(?:皮样|皮块|皮革(?:样品|试样|样块|碎片)?)$',before):
+                row.update(target='robot.meta.transfer_solid_piece',purpose='将皮革样品放入指定容器')
+                return
+            if re.search(r'(?:试片|样片|试块|样块|样品块|固体小块)$',before):
+                row.update(target='robot.meta.transfer_object',purpose='将整块试样转移到指定容器')
+                return
+        if verb=='取出':
+            identified=VESSEL.search(after) or (VESSEL.search(row['tools']) and re.search('烘干|干燥|复烘',previous))
+        else:
+            identified=(STATION.search(after) and (VESSEL.search(before) or
+                        (not before and VESSEL.search(row['tools']) and
+                         (VESSEL.search(previous) or re.search('盖好瓶盖|烘干|复烘',previous)))))
+            before=re.split('[，,]',before)[-1]
+        if identified and not re.search('液体|溶液|粉末|倒入|或错开',before):
+            row.update(target='robot.meta.transfer_object',purpose='按文档指定的位置转移器具')
+    elif verb=='取样' and re.search('再次|重新|再取',text):
+        row['candidate_reason']='原文要求再次取样，请核对取样方式'
+
+
+def link_references(steps, by_step):
+    """An introductory ending can point to the next instruction, not another dose."""
+    for first, second in zip(steps,steps[1:]):
+        text, detail = first['text'], second['text']
+        if (not re.search(r'均匀后取样[。；\s]*$',text) or REPEAT.search(text+detail)
+                or not re.match(r'取(?:合适|适量|约|样|\d)',detail)
+                or not re.search(r'\d+(?:\.\d+)?\s*g(?:左右)?[）)]?\s*(?:的)?样品',detail,re.I)):
+            continue
+        targets=[a for a in by_step[second['id']] if a['verb'] in ('取合适','取适量','取样')]
+        if len(targets)!=1:
+            continue
+        for row in by_step[first['id']]:
+            if row['verb']=='取样' and row['offset']==text.rfind('取样'):
+                row.update(kind='非操作内容',reference_to=targets[0]['id'])
+
+
+def interpret(flow, rows, excluded_optics, negated):
+    by_step=defaultdict(list)
+    for row in rows:
+        by_step[row['step_id']].append(row)
+    link_drying_equipment(flow['phases'],by_step)
+    # Only authored instructions and notes count. Never use web hits or example recipes.
+    curves=[r for r in rows if CURVE.search(r['context']) and ABS.search(r['context'])
+            and '浓度' in r['context'] and r['verb'] in ('绘制标准曲线','建立标准曲线')]
+    curve_inputs=set()
+    series_reading=None
+    if len(curves)==1 and not excluded_optics.search(curves[0]['context']):
+        curve_phase=next(p for p in flow['phases'] if p['id']==curves[0]['phase'])
+        curve_inputs.update([curve_phase['id'],*curve_phase.get('requires',[])])
+        # A unique concentration series and curve in one source can supply the
+        # measured quantity even when the document has no explicit phase links.
+        series = [r for r in rows if r['verb']=='进行检测'
+                  and r['source'].split('-',1)[0]==curves[0]['source'].split('-',1)[0]
+                  and re.search(r'不同浓度的?标准(?:溶)?液',r['context'])
+                  and '分光光度计' in r['context'] and not excluded_optics.search(r['context'])]
+        if len(series)==1 and rows.index(series[0]) < rows.index(curves[0]):
+            series_reading=series[0]
+    recent=[]
+    for phase in flow['phases']:
+        steps=phase['instructions']
+        link_references(steps,by_step)
+        group=[r for step in steps for r in by_step[step['id']]]
+        notes=[s for s in phase.get('notes',[]) if ABS.search(s) and not negated.search(ABS.split(s)[0])
+               and not re.search('例如|参考|示例|不测|无需|不适用|不使用',s)]
+        optics=phase.get('tools','')+' '+' '.join(s['text'] for s in steps)
+        uv=bool(re.search('分光光度计|检测波长',optics)) and not excluded_optics.search(optics)
+        readings=[r for r in group if r['verb']=='进行检测']
+        preceding={}
+        for step in steps:
+            if recent and recent[-1]['source']!=step['source']:
+                recent.clear()
+            preceding[step['id']]=recent[-1]['text'] if recent else ''
+            if (len(recent)==2 and re.match('转入干燥器',step['text'])
+                    and re.match('烘干',recent[-1]['text']) and '烘箱' in recent[0]['text']
+                    and VESSEL.search(recent[0]['text'])):
+                for item in by_step[step['id']]:
+                    if item['verb']=='转入':
+                        item.update(target='robot.meta.transfer_object',evidence=recent[0]['text'])
+            recent=(recent+[step])[-2:]
+        for i,step in enumerate(steps[1:],1):
+            preceding[step['id']]=steps[i-1]['text']
+        for index,row in enumerate(group):
+            text,verb=row['context'],row['verb']
+            if row['kind'] in ('非操作内容','数据记录','流程控制'):
+                continue
+            handling(row,preceding[row['step_id']])
+            if verb=='虹吸回' and re.search('抽提室|抽提瓶',text):
+                row.update(target='robot.meta.monitor_reflux',field='siphon_completed',kind='状态反馈',
+                           display_verb='检查虹吸回流是否完成')
+            following=group[index+1] if index+1<len(group) else None
+            if (verb in ('启动','开启') and following and following['step_id']==row['step_id']
+                    and following['verb'] in ('水浴加热','搅拌','加热')
+                    and not text[row['offset']+len(verb):following['offset']].strip()):
+                row.update(kind='非操作内容',reference_to=following['id'])
+                continue
+            if verb=='进行检测' and uv and not excluded_optics.search(text):
+                if (len(readings)==1 and len(notes)==1 and not excluded_optics.search(notes[0])
+                        and bool(STANDARD.search(notes[0]))==bool(STANDARD.search(text))):
+                    row.update(measurement_limit=notes[0],evidence=notes[0])
+                elif STANDARD.search(text) and (phase['id'] in curve_inputs or row is series_reading):
+                    row.update(measurement_limit='吸光度',evidence=curves[0]['step_id']+'：'+curves[0]['context'])
+            if verb in ('制备','配制') and STANDARD.search(re.split('[，,；;。：:]',text[row['offset']:])[0]):
+                explicit=[]
+                for detail in group[index+1:]:
+                    if (detail['source']!=row['source'] or detail['verb'] in ('制备','配制','进行检测','使用空白对照','测量')
+                            or detail['kind']=='流程控制'):
+                        break
+                    if detail['verb'] in ('移取','加入','定容','补足至','称取','补加'):
+                        explicit.append(detail)
+                if (len(explicit)>=2 and any(d['verb'] in ('移取','称取','加入') for d in explicit)
+                        and re.search(r'(?:配制|制备)[^：:。；]*[：:]',text)):
+                    row.update(kind='非操作内容',reference_to=explicit[0]['id'])
+                else:
+                    # A requested reagent is not a recipe. Shown as a prerequisite,
+                    # never as a fabricated dispense sequence or a missing C2 action.
+                    message='对照液的配制步骤不完整。请核对各份对照液的浓度、体积和配制方法，使用前核实配制记录。'
+                    row.update(kind='流程控制',method_gap=message,
+                               prerequisite=dict(owner='external',confirmed=False,
+                                                 text='核对已知浓度对照液的配制记录'))
+            if verb=='带入标准曲线' and REGRESSION.search(text):
+                explicit_calc=any(a['verb']=='计算' and a['offset']>row['offset'] for a in by_step[row['step_id']])
+                if explicit_calc and '含量' in text:
+                    row.update(sequence=[CONCENTRATION],display_verb='根据吸光度和回归方程计算浓度')
+                elif re.search('(?:得出|得到|求出|计算|换算)[^，；。]{0,16}含量',text):
+                    row.update(sequence=[CONCENTRATION,CONTENT],display_verb='根据吸光度反算浓度，再按方法换算含量')
+                elif '浓度' in text:
+                    row.update(sequence=[CONCENTRATION],display_verb='根据吸光度和回归方程计算浓度')
+            if verb=='使用空白对照':
+                if uv:
+                    row.update(target=BLANK,display_verb='用空白对照液设置参比')
+                else:
+                    row['method_gap']='原文未说明这份空白对照用于哪项检测。'
+
+
+def audit(rows, calls, flow):
+    """Advisory only: never infer an extra call, measured value or termination event."""
+    findings=[]
+    running={}
+    produced=set()
+    measured=set()
+    standard_read=False
+    sources={r['id']:r for r in rows}
+    pairs={'water_bath.meta':'水浴加热','magnetic_stirrer.meta':'磁力搅拌','drying_oven.meta':'烘箱加热'}
+    def note(row,message):
+        findings.append(dict(step_id=row['step_id'],requirement_id=row['id'],message=message))
+    for row in rows:
+        if row.get('method_gap') and row.get('prerequisite'):
+            note(row,row['method_gap'])
+    for call in calls:
+        row=sources[call['id'].rsplit('.',1)[0]]
+        oid=call['operation_id']
+        if oid==BLANK and row['phase'] in measured:
+            note(row,'原文先写检测、后写空白对照，请核对设置参比与读取吸光度的顺序。')
+        if oid==READ:
+            measured.add(row['phase'])
+            standard_read |= bool(STANDARD.search(row['context']))
+            if '不同浓度' in row['context'] or '系列标准' in row['context']:
+                note(row,'各浓度应分别对应实测读数。原文未列明次数时，只展示一次测量操作，不代表已测完整个系列。')
+        device,_,action=oid.rpartition('.')
+        if device in pairs:
+            if action=='start':
+                running.setdefault(device,row)
+            elif action=='stop':
+                running.pop(device,None)
+        if oid==CONTENT:
+            if any(re.match(r'\s*[a-zA-Z]\s*=',s) for s in flow.get('blocks',{}).values()):
+                note(row,'原文另列计算公式，请核对它与回归换算的关系。此处仅匹配能力，未选用公式。')
+            if CONCENTRATION not in produced:
+                note(row,'换算含量需要浓度，核对浓度数据来源。')
+            if not {'balance.meta.calculate_net_mass','robot.meta.read_balance_mass'} & produced:
+                note(row,'换算含量需要实际样品质量，目标取样量不能代替实测值。')
+        if oid==CONCENTRATION and FIT not in produced:
+            note(row,'反算浓度需要回归方程，核对方程来源。')
+        if oid==FIT and not standard_read:
+            note(row,'拟合曲线需要各浓度对应的实测读数，核对数据来源。')
+        produced.add(oid)
+    for device,row in running.items():
+        note(row,'原文未明确'+pairs[device]+'的停止操作，未自动添加。')
+    rank={row['id']:i for i,row in enumerate(rows)}
+    return sorted(findings,key=lambda f:rank[f['requirement_id']])

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "approved",
   "source": "knowledge/workflow_reference/scenarios/extraction_parameter_ownership.md；C2 皮革单次剪切",
   "approval": "用户确认建立场景匹配库并复用已有编排，仅限所列对象和用途",
@@ -9,6 +9,8 @@
     "实验室油脂抽提"
   ],
   "rules": [
+    {"id":"extraction_lab.7","verbs":["固定"],"pattern":"(?:抽提器|冷凝管|提取管)[^。；]*连接、?固定","operations":["robot.meta.fasten_clamp"],"purpose":"固定已连接的抽提装置"},
+    {"id":"extraction_lab.8","verbs":["计算"],"pattern":"干基二氯甲烷萃取物含量计算","operations":["soxhlet.meta.calculate_content"],"purpose":"根据提取前后瓶质量和干样质量计算干基萃取物含量"},
     {"id":"extraction_lab.1","verbs":["剪成","剪碎"],"pattern":"皮革|皮样","operations":["robot.meta.cut_leather"],"purpose":"皮革制样，单次剪切"},
     {"id":"extraction_lab.2","verbs":["装入","放入"],"pattern":"(?:皮样|皮革|干样).*?(?:装入|放入)(?:到)?滤纸筒","operations":["robot.meta.insert_extraction_sample"],"purpose":"滤纸筒装入皮革样品"},
     {"id":"extraction_lab.3","verbs":["调节加热"],"pattern":"抽提工位|抽提瓶","operations":["extraction_heater.meta.set_temperature"],"purpose":"设置抽提工位加热条件"},

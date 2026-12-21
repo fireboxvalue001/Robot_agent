@@ -2,6 +2,7 @@
 import json
 from .checks import capability_report
 from .models import gateway_config, generate
+from ..workflow_docs.evidence import audit
 
 
 def check_document(flow, order, mapping, issues, profile=''):
@@ -51,6 +52,6 @@ def check_document(flow, order, mapping, issues, profile=''):
             raise ValueError('草案审查输出不符合选项约束，未应用') from None
     unclassified=[a['step_id'] for a in gaps if a['kind']=='待识别']
     return dict(capability=report,choices=choices,usage=usage,unclassified=unclassified,
-                ordering=issues,execution_allowed=False,phases=phases,
+                ordering=issues,integrity=audit(requirements,nodes,flow),execution_allowed=False,phases=phases,
                 mapping={**mapping,'calls':nodes,'requirements':requirements},
                 unconfirmed=[a['id'] for a in gaps])

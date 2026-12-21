@@ -75,6 +75,7 @@
           ]
         },
         "criterion": {"type":"string","minLength":1,"maxLength":80},
+        "scope": {"enum":["cooling_water","apparatus","thimble"]},
         "aliases": {
           "type": "array",
           "items": {

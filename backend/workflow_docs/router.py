@@ -19,6 +19,8 @@ from .files import read_blocks, word
 from .skills import ROOT, analyze, inventory, review
 from .research import provider_name
 from .matching import bind, match_document
+from .compose import compose
+from .wording import operation_summary
 
 router = APIRouter(prefix='/api/workflow-documents', dependencies=[Depends(registry.admin)])
 
@@ -62,6 +64,13 @@ def versions(name:str):
                   key=lambda v:int(v[1:]),reverse=True)
 
 
+@router.get('/removed')
+def removed_versions(name:str):
+    root=folder(name)/'已移除'
+    return sorted((p.name for p in root.glob('V*') if re.fullmatch(r'V\d{3,10}',p.name)
+                   and (p/'智能体输出'/'workflow.json').is_file()),reverse=True)
+
+
 @router.delete('/version')
 def remove_version(name:str,version:str):
     root = folder(name)
@@ -87,6 +96,53 @@ def remove_version(name:str,version:str):
         archive.rmdir()
         raise HTTPException(409,'无法移除，请关闭正在使用的文档后重试') from None
     return dict(removed=version)
+
+
+class PurgeVersion(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    removed: bool
+    confirmation: str
+
+
+@router.delete('/version/permanent')
+def purge_version(name:str,version:str,request:PurgeVersion):
+    dest=output(name,version)
+    root=folder(name)
+    if request.confirmation!=version or name!=name.rstrip(' .') or root.name!=name:
+        raise HTTPException(422,'请准确输入要永久删除的版本号')
+    archive=root/'已移除'/version
+    base=archive if request.removed else root
+    inputs=archive/'用户输入' if request.removed else root/'用户输入'/version
+    outputs=archive/'智能体输出' if request.removed else dest
+    for path in (base,inputs,outputs):
+        if path.resolve()!=path:
+            raise HTTPException(422,'版本路径不可用')
+    if not (outputs/'workflow.json').is_file():
+        raise HTTPException(404,'版本不存在或已移动，请刷新历史版本')
+    try:
+        for path,pattern in ((inputs,r'\d+-.+'),(outputs,r'workflow\.(json|docx)')):
+            for file in path.iterdir() if path.exists() else ():
+                if file.resolve()!=file or not file.is_file() or not re.fullmatch(pattern,file.name):
+                    raise HTTPException(409,'版本目录含其他文件或链接，已停止删除')
+        if not request.removed:
+            remove_version(name,version)
+        # Reserve the number only. Stale links must never target new uploads.
+        marker=archive.parent/('.deleted-'+version)
+        if not marker.exists():
+            marker.touch(exist_ok=False)
+        inputs=archive/'用户输入'
+        outputs=archive/'智能体输出'
+        if inputs.exists():
+            for file in inputs.iterdir():
+                file.unlink()
+            inputs.rmdir()
+        (outputs/'workflow.docx').unlink(missing_ok=True)
+        (outputs/'workflow.json').unlink()
+        outputs.rmdir()
+        archive.rmdir()
+    except OSError:
+        raise HTTPException(409,'删除未完成，请关闭占用文件并刷新已移除列表重试') from None
+    return dict(deleted=version)
 
 
 @router.post('/generate')
@@ -126,7 +182,7 @@ def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''
         version = f'V{index:03d}'
         dest = output(name,version)
         try:
-            if (root/'已移除'/version).exists():
+            if (root/'已移除'/version).exists() or (root/'已移除'/('.deleted-'+version)).exists():
                 index += 1
                 continue
             dest.mkdir(parents=True)
@@ -159,12 +215,31 @@ def download(name:str,version:str,kind:str):
                         filename=f'{name}流程说明-{version}.{kind}')
 
 
+class DocumentPlan(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    order: list[str] = Field(min_length=1, max_length=1000)
+    profile: str = Field(default='', max_length=100)
+
+
+@router.post('/compose')
+def compose_document(name: str, version: str, request: DocumentPlan):
+    flow = current(name, version)
+    try:
+        return compose(flow, request.order, request.profile)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 @router.post('/review')
 def draft(name:str,version:str,order:list[str],profile:str=''):
     flow = current(name,version)
     try:
         issues = review(flow, order)
-        return check_document(flow,order,match_document(flow,profile),issues,profile)
+        result = check_document(flow,order,match_document(flow,profile),issues,profile)
+        for row in result['mapping']['requirements']:
+            if row['kind'] not in ('非操作内容','流程控制','数据记录') or row.get('method_gap'):
+                row['operation_summary'] = operation_summary(row)
+        return result
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from None
 
@@ -174,6 +249,8 @@ def unresolved(flow, action):
     item = next((a for a in mapping['requirements'] if a['id']==action),None)
     if not item or item['status'] not in ('能力缺失','需要确认'):
         raise HTTPException(422,'请从尚未覆盖的操作中选择')
+    if item.get('method_gap') or item.get('sequence'):
+        raise HTTPException(422,'请核对方法与单步操作，不可将多步任务直接登记为一个接口')
     return item
 
 

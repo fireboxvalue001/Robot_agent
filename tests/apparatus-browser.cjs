@@ -16,7 +16,7 @@ let app,browser;
   let ready=false;for(let i=0;i<200;i++){try{ready=(await fetch(base+'/api/health')).ok;}catch{}if(ready)break;await sleep(100);}assert(ready);
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(base);await page.waitForFunction(()=>document.getElementById('operation-count').textContent==='132 项');
+  await page.goto(base);await page.waitForFunction(()=>document.getElementById('operation-count').textContent==='135 项');
   const robotGroup=page.locator('#operation-library .op-group.robot');
   await robotGroup.locator('summary').first().click();
   assert.equal(await robotGroup.locator('.op-card').first().getAttribute('data-id'),'robot.meta.inspect_sample_appearance');
@@ -35,7 +35,7 @@ let app,browser;
   const cards=await page.locator('#semantic-flow').textContent();
   for(const text of ['持捣棒单次捣压样品','启动抽水泵','启动微波炉已登记加热程序','机械臂单次点击触控屏'])assert(cards.includes(text));
   const snapshot=await (await fetch(base+'/api/v1/capabilities/meta-operations')).json();
-  assert.equal(snapshot.libraryVersion,'1.13.0');assert.equal(snapshot.metaOperations.length,132);
+  assert.equal(snapshot.libraryVersion,'1.14.0');assert.equal(snapshot.metaOperations.length,135);
   // Keep the draggable card and its drop target in the same viewport.
   await page.setViewportSize({width:1920,height:1700});
   const vision=page.locator('#operation-library .op-card[data-id="robot.meta.inspect_sample_appearance"]');

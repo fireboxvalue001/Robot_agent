@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="790" viewBox="0 0 1240 790" role="img" aria-label="工作台四区布局示意图">
+<defs>
+  <marker id="arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L7 4L0 7" fill="none" stroke="#56738b"/></marker>
+  <style>text{font-family:'Microsoft YaHei',sans-serif;fill:#183247}.title{font-size:34px;font-weight:700}.zone{font-size:26px;font-weight:700}.label{font-size:16px}.small{font-size:15px;fill:#405970}.dim{fill:none;stroke:#56738b;marker-start:url(#arrow);marker-end:url(#arrow)}.ext{fill:none;stroke:#93a9b8;stroke-width:1}.halo{paint-order:stroke;stroke:#fff;stroke-width:5;stroke-linejoin:round}</style>
+</defs>
+<rect width="1240" height="790" fill="#eff4f8"/>
+<text x="45" y="62" class="title">工作台四区布局示意图</text>
+<text x="47" y="97" class="small">俯视图  |  单位：mm  |  工作台 2400 × 1200 × 750（长 × 宽 × 高）</text>
+<rect x="26" y="119" width="1188" height="647" rx="16" fill="#fff"/>
+<path class="ext" d="M142 196V159M1102 196V159M142 196H77M142 676H77M1102 196H1153M1102 436H1153"/>
+<path class="dim" d="M142 161H1102M84 196V676M1148 196V436"/>
+<text x="622" y="153" class="small halo" text-anchor="middle">2400</text>
+<text x="74" y="441" class="small halo" text-anchor="end">1200</text>
+<text x="1160" y="322" class="small halo">600</text>
+<rect x="142" y="196" width="960" height="480" fill="#f7fafc"/>
+<rect x="142" y="196" width="240" height="240" fill="#eee7f9" stroke="#7892a6"/><text x="162" y="240" class="zone">C复称区</text><text x="162" y="273" class="small">600 × 600</text><text x="162" y="321" class="label">模拟烘干、冷却</text><text x="162" y="348" class="label">电子秤复称</text><text x="162" y="375" class="label">托盘1（结果托盘）</text>
+<rect x="382" y="196" width="240" height="240" fill="#dff2e7" stroke="#7892a6"/><text x="402" y="240" class="zone">B组装区</text><text x="402" y="273" class="small">600 × 600</text><text x="402" y="321" class="label">组装、装筒、倒清水、拆卸</text><text x="402" y="348" class="label">支撑底座、支架与固定夹</text><text x="402" y="375" class="label">托盘2（防溢托盘）</text>
+<rect x="622" y="196" width="240" height="240" fill="#e1effc" stroke="#7892a6"/><text x="642" y="240" class="zone">A备料区</text><text x="642" y="273" class="small">600 × 600</text><text x="642" y="321" class="label">料杯与可装填小块</text><text x="642" y="348" class="label">滤纸筒装料</text><text x="642" y="375" class="label">带嘴水杯盛清水</text>
+<rect x="862" y="196" width="240" height="240" fill="#fbefdd" stroke="#7892a6"/><text x="882" y="240" class="zone">D归位区</text><text x="882" y="273" class="small">600 × 600</text><text x="882" y="321" class="label">空抽提瓶、索氏提取器</text><text x="882" y="348" class="label">冷凝管各有存放位置</text><text x="882" y="375" class="label">拆下的器件放回指定位置</text>
+<rect x="142" y="196" width="960" height="480" fill="none" stroke="#395771" stroke-width="2"/>
+<path d="M142 436H1102" fill="none" stroke="#48759a" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="176" y="429" width="892" height="14" rx="7" fill="#acd0ef" stroke="#2c6798"/>
+<path d="M176 436H1068" fill="none" stroke="#2c6798" stroke-dasharray="7 4"/>
+<path d="M622 443V475" fill="none" stroke="#2c6798"/>
+<text x="622" y="502" class="zone" text-anchor="middle" style="font-size:21px">滑轨位置</text>
+<text x="622" y="529" class="small" text-anchor="middle">中心线距台面上边 600，与工作区下边线重合</text>
+<text x="622" y="556" class="small" text-anchor="middle">蓝色线段仅示意位置，不表示导轨长度或有效行程</text>
+<text x="622" y="721" class="label" text-anchor="middle">上边从右到左：D归位区 → A备料区 → B组装区 → C复称区</text>
+</svg>

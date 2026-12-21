@@ -475,8 +475,7 @@ def analyze(name, version, blocks, sources, profile='', online=False, keyword=''
         if '均质' in body and '搅拌' in body:
             terms.append('本方法中的均质指搅拌均匀。')
     consolidate(questions, notices, phases, body)
-    if profile and any(a['candidates'] for a in actions):
-        logs.extend(decide(actions,catalog,profile))
+    # Capability decisions belong to the current C2 review, not the archived document.
     for a in actions:
         a['status'] = ('需核实观察方法' if a['kind']!='动作' else '建议匹配' if a['selected']
                        else '候选待核对' if a['candidates'] else '未找到直接匹配')

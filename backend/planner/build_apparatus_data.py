@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = '1.13.0'
+VERSION = '1.14.0'
 REFERENCE = 'docs/APPARATUS_CAPABILITIES.md'
 
 
@@ -31,19 +31,29 @@ def extend_library(original):
         ('robot.meta.tap_touchscreen', '机械臂单次点击触控屏', None, ['target_control'], 'contact_completed'),
         ('robot.meta.pound_sample_once', '持捣棒单次捣压样品', None, ['tool_id', 'vessel_id', 'sample_id'], 'stroke_completed'),
     ]
+    document_actions = {
+        'robot.meta.drain_vessel': ('沥干容器残液', ['target_id'], 'drained', '只沥去清洗后残液，不代表已烘干或达到恒重。'),
+        'robot.meta.assign_identifier': ('为指定对象登记编号', ['target_id','identifier'], 'assigned', '只登记对象与编号的对应关系，不打印或粘贴标签。'),
+        'robot.meta.verify_identifier': ('核对指定对象的编号', ['target_id','expected_identifier'], 'matches', '比对实际编号与预期编号，无法读取时停止核对。'),
+    }
+    actions.extend((oid, name, None, fields, output)
+                   for oid,(name,fields,output,_) in document_actions.items())
     known_operations = {operation['id'] for operation in library['meta_operations']}
     for identifier, name, device, fields, output in actions:
         if identifier in known_operations:
             continue
         inputs = {key: {'type': 'string', 'minLength': 1}
                   for key in ['device_id', 'control_profile_id', *fields]}
-        if identifier == 'robot.meta.pound_sample_once':
+        if identifier == 'robot.meta.pound_sample_once' or identifier in document_actions:
             inputs.pop('device_id')
         output_schema = ({'type': 'string', 'enum': ['idle', 'running', 'fault', 'unknown']}
                          if output == 'state' else {'type': 'boolean'})
         requirements = ['对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。']
         forbidden = ['接口入库视为实机已就绪或允许执行', '从通用加热或冷凝水能力推断本设备已绑定']
-        if device == 'microwave':
+        if identifier in document_actions:
+            requirements.append(document_actions[identifier][3])
+            forbidden = [forbidden[0], '将缺失的对象、编号或反馈视作已核实']
+        elif device == 'microwave':
             requirements += ['启停前核对设备说明书、样品与容器适用性、门状态及设备互锁；停止请求不代表已可开门取样。']
             forbidden += ['将烘箱、水浴或油脂抽提条件直接套用于微波炉', '根据开始或停止请求的回执判断加热完成']
         elif device == 'water_pump':
@@ -77,6 +87,10 @@ def extend_library(original):
             'extensions': {'operation_granularity': 'single_action', 'hardware_binding': 'pending',
                            'apparatus_interface': True},
         }
+        if identifier in document_actions:
+            operation['source'].update(reference='knowledge/operation_matching/README.md', sections=['文档操作补充'])
+            operation['description'] = name + '。' + document_actions[identifier][3]
+            operation['extensions'].pop('apparatus_interface')
         if device:
             operation['instrument_id'] = device
         library['meta_operations'].append(operation)
@@ -99,7 +113,7 @@ def extend_library(original):
             for name in ['捣碎罐', '捣棒']:
                 if name not in objects:
                     objects.append(name)
-    library.update(schema_version=VERSION, updated_at='2026-12-14T00:00:00Z')
+    library.update(schema_version=VERSION, updated_at='2026-12-18T00:00:00Z')
     return library
 
 

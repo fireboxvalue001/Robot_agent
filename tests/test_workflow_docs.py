@@ -27,6 +27,242 @@ class DocumentTests(unittest.TestCase):
     def create(self, text):
         return api.create('花椒麻度检测',[UploadFile(io.BytesIO(text.encode()),filename='材料.txt')],'',False,'')
 
+    def plan(self, flow, profile=''):
+        order = [p['id'] for p in flow['phases']]
+        return api.compose_document(flow['name'],flow['version'],api.DocumentPlan(order=order,profile=profile))
+
+    def test_document_to_editor(self):
+        flow = self.create('水浴加热（70℃）至样品清澈透明。\n加入甲醇。\n加入甲醇。\n检查无法识别的装置。')
+        plan = self.plan(flow)
+        self.assertEqual(plan['source_type'],'workflow_document')
+        self.assertFalse(plan['execution_allowed'])
+        self.assertFalse(plan['physical_ready'])
+        self.assertEqual(api.current(flow['name'],flow['version']),flow)
+        from backend.workflow_docs.matching import active_operations
+        library=active_operations()
+        actions=[n for n in plan['nodes'] if n['kind']=='action']
+        self.assertEqual(len(actions),5)
+        for n in actions:
+            self.assertEqual(n['operation_version'],library[n['operation_id']]['version'])
+        self.assertEqual(len({n['id'] for n in actions}),5)
+        self.assertTrue(any(n['kind']=='gap' and 'operation_id' not in n for n in plan['nodes']))
+        self.assertTrue(any(n.get('requires_feedback') for n in plan['nodes']))
+        self.assertEqual(len(plan['clarifications']),2)
+        self.assertEqual([p['value'] for p in plan['parameters'].values()],[70,None,None])
+        self.assertEqual([c['label'] for c in plan['clarifications']],['加液量','加液量'])
+        with self.assertRaises(HTTPException):
+            api.compose_document(flow['name'],flow['version'],api.DocumentPlan(order=['P01']))
+        with self.assertRaises(ValueError):
+            api.DocumentPlan(order=['P01'],execution_allowed=True)
+
+    def test_wavelength_and_detection_have_distinct_descriptions(self):
+        for value, target in [('254','样品'), ('280','对照液')]:
+            text=f'将检测波长调整至{value}nm对{target}进行检测。'
+            rows=self.match(text)['mapping']['requirements']
+            actions=[r for r in rows if 'operation_summary' in r]
+            self.assertEqual([r['operation_summary'] for r in actions],
+                             [f'将检测波长设为{value} nm', f'在{value} nm波长下检测{target}'])
+            self.assertEqual(len({r['id'] for r in actions}),2)
+            self.assertEqual({r['context'] for r in actions},{text})
+            self.assertEqual(actions[0]['operation_ids'],['uv_spectrophotometer.meta.set_wavelength'])
+            self.assertEqual(actions[1]['candidates'],['uv_spectrophotometer.meta.read_absorbance'])
+            self.assertEqual(actions[1]['status'],'需要确认')
+
+    def test_instrument_readouts_and_explicit_settings(self):
+        cases=[
+            ('将检测波长调整至254nm对样品进行检测（保证测定吸光度在0.3~0.7范围内）。',
+             ['uv_spectrophotometer.meta.set_wavelength','uv_spectrophotometer.meta.read_absorbance']),
+            ('P01 检测\n操作：将波长调至320 nm，对样品进行检测。保证测定吸光度在0.3~0.7范围内。',
+             ['uv_spectrophotometer.meta.set_wavelength','uv_spectrophotometer.meta.read_absorbance']),
+            ('用紫外分光光度计检测样品的吸光度。',['uv_spectrophotometer.meta.read_absorbance']),
+            ('读取天平质量，测量吸光度。',['robot.meta.read_balance_mass','uv_spectrophotometer.meta.read_absorbance']),
+            ('测定样品吸光度，再测量吸光度。',['uv_spectrophotometer.meta.read_absorbance']*2),
+            ('将水浴温度调至40℃并加热。',['water_bath.meta.set_temperature','water_bath.meta.start']),
+            ('将烘箱温度设为90℃。',['drying_oven.meta.set_temperature']),
+            ('将磁力搅拌器转速调至200 rpm。',['magnetic_stirrer.meta.set_speed']),
+        ]
+        for text,expected in cases:
+            with self.subTest(text=text):
+                review=self.match(text)
+                self.assertEqual([c['operation_id'] for c in review['mapping']['calls']],expected)
+                self.assertFalse(review['unconfirmed'])
+
+    def test_distinct_or_negated_measurements_do_not_trigger_uv(self):
+        for text in ('将荧光激发波长调整至350nm对样品进行检测。','禁止将检测波长调整至254nm对样品进行检测。',
+                     '对样品进行检测。','将压力调整至100 kPa。'):
+            with self.subTest(text=text):
+                self.assertFalse(self.match(text)['mapping']['calls'])
+
+    def test_unfamiliar_scene_requires_confirmation_for_unspecified_readout(self):
+        flow=self.create('将波长调整至310 nm对溶液进行检测。')
+        flow['name']='未登记的检测方法'
+        read='uv_spectrophotometer.meta.read_absorbance'
+        flow['actions'][-1]['selected']=read
+        with patch('backend.workflow_docs.matching.decide') as decide_model:
+            mapping=api.match_document(flow,'p')
+            decide_model.assert_not_called()
+        self.assertEqual([c['operation_id'] for c in mapping['calls']],['uv_spectrophotometer.meta.set_wavelength'])
+        self.assertEqual(mapping['requirements'][-1]['candidates'],[read])
+        self.assertFalse(mapping['execution_allowed'])
+        with patch('backend.workflow_docs.matching.active_operations',return_value={}):
+            missing=api.match_document(flow)
+        self.assertFalse(missing['calls'])
+        self.assertFalse(any(r['candidates'] for r in missing['requirements']))
+
+    def test_document_reader_steps_keep_sentences_and_reference_amounts(self):
+        flow=self.create('取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测。\n'
+                         '取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样，取合适(0.1g左右)样品于100ml的锥形瓶中，加入甲醇50ml左右，用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封），静置（保证样品冷却至室温），用甲醇（分析纯）定容至100ml。')
+        flow['phases'][1]['conditions']=['取合适','0.1g左右','样品','分析纯','设备就绪待确认']
+        plan=api.compose(flow,['P01','P02'])
+        review=api.draft(flow['name'],flow['version'],['P01','P02'])
+        summaries=[r['operation_summary'] for r in review['mapping']['requirements'] if 'operation_summary' in r]
+        self.assertIn('制备不同浓度的对照液',summaries[0])
+        self.assertNotIn('检测',summaries[0])
+        self.assertIn('用甲醇做空白对照',summaries)
+        self.assertIn('用紫外分光光度计检测不同浓度的对照液',summaries)
+        self.assertIn('给锥形瓶加塞密封',summaries)
+        self.assertIn('用磁力搅拌器搅拌锥形瓶中的液体20分钟',summaries)
+        self.assertIn('搅拌时，将锥形瓶保持在40℃水浴中',summaries)
+        steps=[p for p in plan['phases'] if p['source_phase']=='P02']
+        self.assertEqual(len(steps),6)
+        self.assertEqual({p['source_title'] for p in steps},{flow['phases'][1]['title']})
+        for view,parts in zip(steps,[('70℃','清澈透明'),('约 0.1 g','100 mL'),('约 50 mL',),
+                                    ('40℃','20分钟','加塞'),('冷却到室温',),('总体积','100 mL')]):
+            for part in parts:
+                self.assertIn(part,view['subtitle'])
+            self.assertNotRegex(view['subtitle'],'分析纯|取合适|待确认')
+        self.assertFalse(plan['clarifications'])
+        self.assertEqual([f['reference'] for f in plan['parameters'].values() if f['source']=='reference'],[0.1,50])
+        self.assertFalse(any(n['kind']=='gap' for n in plan['nodes'] if n['phase_id'].startswith('P02')))
+        calls=[n['operation_id'] for n in plan['nodes'] if n['kind']=='action']
+        self.assertEqual(calls.count('magnetic_stirrer.meta.start'),2)
+        self.assertEqual(calls.count('gravimetric_doser.meta.dispense'),1)
+        self.assertEqual(calls.count('robot.meta.insert_tip_or_stopper'),1)
+        gaps=[n for n in plan['nodes'] if n['kind']=='gap']
+        self.assertEqual(len(gaps),1)
+        self.assertIn('检测',gaps[0]['label'])
+        self.assertTrue(any(n['kind']=='guard' and '配制记录' in n['label'] for n in plan['nodes']))
+        self.assertFalse(any('operation_id' in n for n in gaps))
+
+    def test_context_and_dependencies_are_local_to_source(self):
+        flow=self.create('P01 对照液\n操作：用分光光度计对系列标准液进行检测。\n'
+                         'P02 拟合\n前序步骤：P01。\n操作：以吸光度为纵坐标、浓度为横坐标绘制标准曲线。')
+        flow['name']='其他光度测量'
+        read='uv_spectrophotometer.meta.read_absorbance'
+        self.assertEqual(api.match_document(flow)['calls'][0]['operation_id'],read)
+        flow['phases'][1]['requires']=[]
+        self.assertNotIn(read,[c['operation_id'] for c in api.match_document(flow)['calls']])
+        flow['phases'][0]['notes']=['待测样品的吸光度范围']
+        self.assertNotIn(read,[c['operation_id'] for c in api.match_document(flow)['calls']])
+        flow['phases'][0]['notes']=['标准液的吸光度范围']
+        self.assertEqual(api.match_document(flow)['calls'][0]['operation_id'],read)
+
+    def test_unique_standard_series_and_curve_share_source(self):
+        flow=self.create('P01 对照液\n操作：制备不同浓度的标准液，用分光光度计进行检测。\n'
+                         'P02 拟合\n操作：以吸光度为纵坐标、浓度为横坐标绘制标准曲线。')
+        flow['phases'][1]['requires']=[]
+        read='uv_spectrophotometer.meta.read_absorbance'
+        self.assertIn(read,[c['operation_id'] for c in api.match_document(flow)['calls']])
+        for step in flow['phases'][1]['instructions']:
+            step['source']='S2-段1'
+        self.assertNotIn(read,[c['operation_id'] for c in api.match_document(flow)['calls']])
+
+    def test_reference_and_actual_repeat_are_distinct(self):
+        for prefix,count in [('',0),('再',1)]:
+            flow=self.create('P01 样品\n操作：搅拌均匀后取样。'+prefix+'取合适(1g)样品于瓶中。')
+            rows=api.match_document(flow)['requirements']
+            self.assertEqual(len([r for r in rows if r['verb']=='取样' and r['kind']!='非操作内容']),count)
+            self.assertEqual(len([r for r in rows if r.get('reference_to')]),1-count)
+
+    def test_source_only_preparation_and_quantity_roles(self):
+        plan=self.plan(self.create('配制标准液：移取2 mL原液，加入溶剂，定容至100 mL。'))
+        self.assertEqual([n['operation_id'] for n in plan['nodes'] if n['kind']=='action'],
+                         ['robot.meta.transfer_liquid','liquid_dispenser.meta.dispense','volumetric_station.meta.fill_to_mark'])
+        self.assertFalse(any('配制记录' in item['message'] for item in plan['integrity']))
+        self.assertEqual([v['value'] for v in plan['parameters'].values()],[2,None,100])
+        self.assertFalse(any(n['kind']=='gap' for n in plan['nodes']))
+        plan=self.plan(self.create('过滤，收集10mL滤液。\n移取1 mL滤液于50 mL容量瓶中。'))
+        self.assertEqual([v['value'] for v in plan['parameters'].values()],[10,1])
+        flow=self.create('用甲醇制备不同浓度的标准液。')
+        review=api.match_document(flow)
+        self.assertFalse(review['calls'])
+        self.assertTrue(review['requirements'][0]['method_gap'])
+        self.assertEqual(review['requirements'][0]['kind'],'流程控制')
+        self.assertFalse(review['requirements'][0]['prerequisite']['confirmed'])
+        with self.assertRaises(HTTPException):
+            api.unresolved(flow,review['requirements'][0]['id'])
+
+    def test_standard_preparation_goal_is_not_a_missing_operation(self):
+        for goal in ('制备不同浓度的标准液','配制系列标准溶液','配制已知浓度的对照液'):
+            flow=self.create(goal+'。用分光光度计测量样品吸光度。')
+            flow['name']='其他检测流程'
+            plan=api.compose(flow,[p['id'] for p in flow['phases']])
+            self.assertFalse(plan['capability']['missing_operations'])
+            self.assertTrue(any('配制记录' in item['message'] for item in plan['integrity']))
+            self.assertEqual(plan['nodes'][0]['kind'],'guard')
+            self.assertFalse(plan['nodes'][0]['prerequisite']['confirmed'])
+            self.assertEqual([n['operation_id'] for n in plan['nodes'] if n['kind']=='action'],
+                             ['uv_spectrophotometer.meta.read_absorbance'])
+            self.assertFalse(plan['execution_allowed'])
+
+    def test_composition_preserves_data_dependencies_without_extra_operations(self):
+        expected=['uv_spectrophotometer.meta.calculate_concentration','uv_spectrophotometer.meta.convert_sample_content']
+        for text in ['将吸光值带入标准曲线回归方程中，得出样品含量。','将吸光度代入回归方程，计算样品含量。']:
+            flow=self.create(text)
+            flow['name']='其他分析方法'
+            plan=api.compose(flow,['P01'])
+            self.assertEqual([n['operation_id'] for n in plan['nodes'] if n['kind']=='action'],expected)
+            self.assertTrue(any('实际样品质量' in i['message'] for i in plan['integrity']))
+            self.assertFalse(plan['execution_allowed'])
+        self.assertFalse(self.match('不得将吸光值代入标准曲线计算含量。')['mapping']['calls'])
+
+    def test_missing_end_is_reported_not_inserted(self):
+        text='将水浴温度设定为45℃，启动水浴加热'
+        start=self.match(text+'。')
+        self.assertEqual([c['operation_id'] for c in start['mapping']['calls']],
+                         ['water_bath.meta.set_temperature','water_bath.meta.start'])
+        self.assertTrue(any('停止' in i['message'] for i in start['integrity']))
+        self.assertFalse(self.match(text+'，保持5分钟后停止水浴。')['integrity'])
+
+    def test_document_quantities_exclude_internal_and_reference_values(self):
+        flow=self.create('加入约50 mL甲醇。\n加入20 mL甲醇。\n水浴加热至70℃，超时30秒。')
+        values=list(self.plan(flow)['parameters'].values())
+        self.assertNotIn(50,[v['value'] for v in values])
+        self.assertIn(20,[v['value'] for v in values])
+        self.assertFalse(any('超时' in v['label'] for v in values))
+
+    def test_document_independent_agent_contracts(self):
+        flow=self.create('加入甲醇。\n确认无泄漏。')
+        roles=[]
+        def reply(g,profile,messages):
+            role=messages[0]['content'].split('当前职责：')[-1]
+            roles.append(role)
+            packet=json.loads(messages[-1]['content'])
+            contract=packet['decision_contract']
+            if role=='ordering':
+                return '{"decisions":[],"views":[]}',{}
+            result=dict(decisions=[dict(question_id=q['id'],choice_id=q['choices'][0]['id'],
+                            issue_ids=q['allowed_issue_ids'] if q['choices'][0]['id']=='fail' else [])
+                            for q in contract['questions']],
+                        views=[dict(phase_id=v['phase_id'],title_choice='registered',subtitle_choice='registered')
+                            for v in contract['views']])
+            return json.dumps(result),{}
+        gateway=SimpleNamespace(profiles={'test':{}})
+        with patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
+                patch('backend.workflow_docs.compose.generate',side_effect=reply):
+            plan=self.plan(flow,'test')
+        self.assertEqual(roles,['capability','ordering','visualization'])
+        self.assertEqual(plan['agents']['capability']['output']['verdict'],'fail')
+        self.assertEqual(plan['agents']['ordering']['status'],'failed')
+        views=plan['agents']['visualization']['output']['phases']
+        self.assertEqual(len(views),len(plan['phases']))
+        self.assertTrue(views[0]['parameter_fields'])
+        with patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
+                patch('backend.workflow_docs.compose.generate',side_effect=ValueError('offline')):
+            failed=self.plan(flow,'test')
+        self.assertTrue(all(s['output'] is None for s in failed['agents'].values()))
+        self.assertEqual(plan['nodes'],failed['nodes'])
+
     def test_versions_and_archive(self):
         flow = self.create('加入样品（事先称量空瓶质量）。\n水浴加热（40℃，20 min）至清澈透明。')
         steps = flow['phases'][0]['instructions']
@@ -57,6 +293,37 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue((archived/'智能体输出'/'workflow.docx').is_file())
         self.assertTrue(any((archived/'用户输入').iterdir()))
         self.assertEqual(self.create('称量。')['version'],'V003')
+
+    def test_permanent_deletion_is_version_and_experiment_scoped(self):
+        for name in ('样品批次甲','完全不同的新流程'):
+            for text in ('称量。','加入甲醇。','移液。'):
+                api.create(name,[UploadFile(io.BytesIO(text.encode()),filename='来源.txt')],'',False,'')
+        request=api.PurgeVersion(removed=False,confirmation='V001')
+        for invalid in ('../V001','V002'):
+            with self.assertRaises(HTTPException):
+                api.purge_version(name,invalid,request)
+        api.purge_version(name,'V001',request)
+        api.remove_version(name,'V002')
+        self.assertEqual(api.removed_versions(name),['V002'])
+        with self.assertRaises(HTTPException):
+            api.purge_version(name,'V002',api.PurgeVersion(removed=False,confirmation='V002'))
+        api.purge_version(name,'V002',api.PurgeVersion(removed=True,confirmation='V002'))
+        for folder in ('已移除','用户输入','智能体输出'):
+            for version in ('V001','V002'):
+                self.assertFalse((api.folder(name)/folder/version).exists())
+        self.assertEqual(api.versions(name),['V003'])
+        self.assertEqual(len(api.versions('样品批次甲')),3)
+        self.assertEqual(api.create(name,[UploadFile(io.BytesIO('称量。'.encode()),filename='a.txt')],'',False,'')['version'],'V004')
+
+    def test_vessel_transfers_records_and_unavailable_observation(self):
+        plan=self.plan(self.create('将抽提瓶清洗干净。充分漂洗、沥干并编号。将空抽提瓶放入105℃烘箱。'
+                                   '烘干6 h。转入干燥器冷却至室温后称量。记录溶剂总加入量。确认无泄漏。'))
+        ids=[n['operation_id'] for n in plan['nodes'] if n['kind']=='action']
+        self.assertEqual(ids.count('robot.meta.rinse_vessel'),2)
+        self.assertEqual(ids.count('robot.meta.transfer_object'),2)
+        self.assertNotIn('robot.meta.inspect_sample_appearance',ids)
+        self.assertTrue(any(n['kind']=='gap' and '泄漏' in n['context'] for n in plan['nodes']))
+        self.assertFalse(any(n['kind']=='gap' and n['label']=='记录' for n in plan['nodes']))
 
     def test_inventory_and_points(self):
         flow=self.create('D01 | 100 mL锥形瓶 | 盛装样品 | 轻放\nD02 | 100mL锥形瓶 | 盛装样品 | 轻放\n'
@@ -289,6 +556,57 @@ class DocumentTests(unittest.TestCase):
             mapping=match_document(flow,'p')
             self.assertEqual(mapping['requirements'][0]['decision'],'model')
             self.assertFalse(mapping['execution_allowed'])
+
+    def test_lid_position_is_one_operation_and_keeps_transfer(self):
+        calls=self.match('将瓶盖打开或错开放置，与称量瓶一同放入105℃烘箱。')['mapping']['calls']
+        self.assertEqual([c['operation_id'] for c in calls],['robot.meta.place_vessel_lid','robot.meta.transfer_object'])
+        self.assertEqual(calls[0]['arguments'],{'placement_state':'open_offset'})
+        calls=self.match('将样品瓶瓶盖打开或错开放置。')['mapping']['calls']
+        self.assertNotIn('robot.meta.place_vessel_lid',[c['operation_id'] for c in calls])
+
+    def test_solid_placement_requires_identified_object_and_destination(self):
+        for text,expected in [('将混匀皮样放入已恒重的称量瓶。','robot.meta.transfer_solid_piece'),
+                             ('将试片放入洁净的烧杯。','robot.meta.transfer_object'),
+                             ('将粉末放入烧杯。',None)]:
+            flow=self.create(text)
+            flow['name']='通用样品处理'
+            ids=[c['operation_id'] for c in api.match_document(flow)['calls']]
+            self.assertEqual(ids,[expected] if expected else [])
+
+    def test_drying_cycle_requires_same_source_vessel_and_temperature(self):
+        flow=self.create('P01 准备器具\n操作：将烧杯放入85℃烘箱。\n'
+                         'P02 样品干燥\n操作：将试片放入烧杯。在85℃条件下首次干燥2 h。随后每次复烘1 h。')
+        def oven_calls():
+            return [c['operation_id'] for c in api.match_document(flow)['calls']
+                    if c['phase_id']=='P02' and c['operation_id'].startswith('drying_oven.')]
+        self.assertEqual(oven_calls(),['drying_oven.meta.set_temperature','drying_oven.meta.start','drying_oven.meta.start'])
+        first=flow['phases'][0]['instructions'][0]
+        original=first['text']
+        for replacement in ('将烧杯放入95℃烘箱。','将坩埚放入85℃烘箱。'):
+            first['text']=replacement
+            self.assertEqual(oven_calls(),[])
+        first.update(text=original,source='S2-段1')
+        self.assertEqual(oven_calls(),[])
+
+    def test_archived_model_choice_does_not_bind_current_catalog(self):
+        flow=self.create('放入试管。')
+        before=api.match_document(flow)
+        flow['actions'][0]['selected']='robot.meta.transfer_object'
+        self.assertFalse(before['calls'])
+        self.assertEqual(before['requirements'],api.match_document(flow)['requirements'])
+
+    def test_six_visual_checks_share_one_interface(self):
+        mapping=self.match('确认冷却水流通正常、无泄漏。\n确认装置没有泄漏、堵塞、滤纸筒漂浮或异常暴沸。\n观察瓶内液量。')['mapping']
+        calls=[c for c in mapping['calls'] if c['operation_id']=='robot.meta.inspect_sample_appearance']
+        self.assertEqual([c['arguments']['inspection_item'] for c in calls],[
+            '冷却水管路是否可见泄漏','装置是否可见泄漏','是否可见堵塞迹象',
+            '滤纸筒是否漂浮','是否出现异常暴沸','瓶内液量及液面变化'])
+        self.assertFalse(mapping['execution_allowed'])
+
+    def test_document_numbering_and_drain(self):
+        mapping=self.match('将试管漂洗、沥干并编号。\n核对编号。')['mapping']
+        ids=[c['operation_id'] for c in mapping['calls']]
+        self.assertEqual(ids[-3:],['robot.meta.drain_vessel','robot.meta.assign_identifier','robot.meta.verify_identifier'])
 
     def test_approval_withdrawal_and_version_scope(self):
         flow=self.create('确认无泄漏。')

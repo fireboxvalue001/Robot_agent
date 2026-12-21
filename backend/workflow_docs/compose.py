@@ -1,0 +1,295 @@
+"""Project a saved document onto the editable C2 library, never an execution plan."""
+import json
+import math
+import re
+from collections import defaultdict
+
+from ..agent_harness.checks import prompt_context, validate_agent_output
+from ..agent_harness.contracts import AGENTS
+from ..agent_harness.decisions import contracts, materialize, response_schema
+from ..agent_harness.document_review import check_document
+from ..agent_harness.knowledge import runtime_rules, digest
+from ..agent_harness.models import gateway_config, generate
+from ..agent_harness.service import SYSTEM
+from .matching import active_operations, match_document
+from .skills import GUARDED, review
+from .wording import plain
+
+
+# Only experimental quantities, never the device's own dosing step or control settings.
+FIELDS = {
+    'gravimetric_doser.meta.dispense': ('target_mass_g', '目标取样质量', 'g', True),
+    'liquid_dispenser.meta.dispense': ('volume_ml', '加液量', 'mL', True),
+    'robot.meta.transfer_liquid': ('volume_ml', '移液体积', 'mL', True),
+    'filtration_station.meta.collect_volume': ('volume_ml', '收集滤液体积', 'mL', False),
+    'water_bath.meta.set_temperature': ('temperature_c', '水浴温度', '℃', False),
+    'drying_oven.meta.set_temperature': ('temperature_c', '烘箱温度', '℃', False),
+    'uv_spectrophotometer.meta.set_wavelength': ('wavelength_nm', '检测波长', 'nm', False),
+    'volumetric_station.meta.fill_to_mark': ('target_volume_ml', '定容体积', 'mL', False),
+}
+SCOPES = {'scenarios/huajiao.json':'huajiao_madu_detection',
+          'scenarios/extraction_lab.json':'leather_fat_extraction',
+          'scenarios/extraction_sim.json':'soxhlet_simulation'}
+INTERNAL = re.compile(r'轮询|超时|检查间隔|控制配置|内部计量|单次计量|设备步长|每次加液|实测|实际称得')
+HIDDEN = re.compile(r'能力调用|项检查|定义已匹配|流程控制节点|待补信息见阶段详情|元操作|待对接|外部模块|<[/!a-z]|https?://|javascript:',re.I)
+
+
+def concise(text, fallback, limit=110):
+    text = plain(text).strip()
+    if not text or HIDDEN.search(text) or INTERNAL.search(text):
+        return fallback
+    return text if len(text)<=limit else text[:limit-1]+'…'
+
+
+def bind_quantity(node, row, operation, fields):
+    specification = FIELDS.get(operation['id'])
+    if not specification or INTERNAL.search(row['context']):
+        return
+    key,label,unit,user = specification
+    spec = operation['inputs']['properties'].get(key)
+    if not spec:
+        return
+    text = row['context'].replace('°C','℃')
+    if unit=='mL':
+        # Separate independent volume requests without borrowing a neighbouring target.
+        chunks=re.split(r'[，,；;](?=\s*(?:再|然后)?(?:加入|移取|收集|定容|补足至|用[^，。；]{1,10}定容))',text)
+        local=[part for part in chunks if row['verb'] in part]
+        if len(local)==1:
+            text=local[0]
+    if operation['id']=='robot.meta.transfer_liquid':
+        # A receiving flask's capacity is not the amount transferred.
+        text=re.sub(r'\d+(?:\.\d+)?\s*mL\s*(?:的)?(?:容量瓶|锥形瓶|烧杯|试管|烧瓶)', '',text,flags=re.I)
+    quantities = re.findall(r'(?<![\d.])(\d+(?:\.\d+)?)\s*'+re.escape(unit)+r'(?![a-zA-Z/])',text,re.I)
+    if len(quantities)>1 or re.search(r'范围|至少|不超过|不少于|上限|下限|±|\d\s*[-~～至]\s*\d|[<>≤≥]|负数|-\d',text):
+        return
+    if unit=='mL' and re.search(r'容量|量程|\d\s*mL\s*(?:的)?(?:锥形瓶|烧杯|试管|容量瓶|移液管|烧瓶)',text,re.I):
+        return
+    value = None
+    reference = None
+    if quantities and re.search('约|左右|示例|参考|例如',text):
+        reference = float(quantities[0])
+        if not math.isfinite(reference) or reference<=0:
+            return
+    elif quantities:
+        value = float(quantities[0])
+        if not math.isfinite(value) or (value<=0 and unit!='℃'):
+            return
+    elif not user or re.search(r'\d\s*(?:[μµu]L|mg|克|升|毫升|L\b|kg)|定容|刻度|至.+液位|直至|适量|过量|洗涤|冲洗|润洗',text,re.I):
+        return
+    field = node['id']+':'+key
+    fields[field] = dict(label=label, unit=unit, phase_id=node['phase_id'], step_id=row['step_id'],
+                         node_id=node['id'], value=value, reference=reference,
+                         editable=value is None and reference is None,
+                         source='reference' if reference is not None else 'document' if value is not None else 'user',
+                         binding_allowed=False)
+    if reference is not None:
+        node['reference_note']=label+'：约 '+str(reference).removesuffix('.0')+' '+unit+'（文档参考量）'
+        return
+    node['requires'].append(field)
+    node['arguments'][key] = {'parameter_ref':field}
+
+
+def clauses(text):
+    """Keep modifiers with the action. Never split through parentheses or a guard."""
+    start = depth = 0
+    if not GUARDED.search(text):
+        for i, char in enumerate(text):
+            depth=max(0,depth+int(char in '（(')-int(char in '）)'))
+            if not depth and char in '，,；;' and re.match(
+                    r'\s*(?:取合适|取适量|称取|加入|移取|用[^，；。]{1,16}进行检测|静置|用磁力搅拌器)',text[i+1:]):
+                if re.search('加热|搅拌|取样|加入|制备|对照|移取|称取',text[start:i]):
+                    yield start,text[start:i]
+                    start=i+1
+    yield start,text[start:]
+
+
+def describe(text, title):
+    text=plain(text).strip(' 。；')
+    text=re.sub(r'(\d+(?:\.\d+)?)\s*(ml|g|nm)\b',lambda m:m[1]+' '+('mL' if m[2].lower()=='ml' else m[2]),text,flags=re.I|re.ASCII)
+    text=re.sub(r'(\d+(?:\.\d+)?)\s*(mL|g)左右',r'约 \1 \2',text)
+    text=re.sub(r'[(（]分析纯[)）]','（符合分析实验纯度要求）',text)
+    if GUARDED.search(text):
+        return title,text
+    sample=re.fullmatch(r'取(?:合适|适量)[（(](.+?)[）)]样品于(.+)中',text)
+    if sample:
+        return '称取样品',f'称取{sample[1]}样品，放入{sample[2]}中'
+    bath=re.fullmatch(r'取样前需(.+?)(?:状态)?[，,]搅拌使其均匀后取样',text)
+    if bath:
+        return '预热并混匀样品',f'将样品在{bath[1]}，搅拌均匀后取样'
+    stir=re.fullmatch(r'用磁力搅拌器搅拌(.+?)[（(]搅拌时保持(.+?)水浴加热[，,](.+?)加塞密封[）)]',text)
+    if stir:
+        return '水浴搅拌',f'将{stir[3]}加塞密封，在{stir[2]}水浴条件下用磁力搅拌器搅拌{stir[1]}'
+    if re.fullmatch(r'静置[（(](?:保证)?样品冷却至室温[）)]',text):
+        return '静置冷却','静置至样品冷却到室温'
+    if '甲醇' in text and '定容至' in text:
+        return '补加甲醇至规定体积',text.replace('定容至','将溶液总体积补至')
+    if '标准液' in text and '空白对照' in text:
+        return '配制检测对照液',text.replace('标准液','对照液').replace('做空白对照','准备不含样品的对照液')
+    if text.startswith('加入甲醇'):
+        return '加入甲醇',re.sub(r'^加入甲醇(约 [\d.]+ mL)$',r'加入\1 甲醇',text)
+    return title,text
+
+
+def presentation_steps(phases, rows):
+    """Map each call to a reader step without renumbering the archived evidence."""
+    by_step=defaultdict(list)
+    for row in rows:
+        by_step[row['step_id']].append(row)
+    views, target, last = [], {}, {}
+    for phase in phases:
+        pid=phase['id']
+        source_text=''.join(s['text'] for s in phase['instructions'])
+        # Model-selected fragments are already present in the complete sentences.
+        conditions=[plain(t) for t in phase.get('conditions',[]) if t not in source_text
+                    and not HIDDEN.search(t) and not INTERNAL.search(t) and not re.search('待确认|待核对|设备就绪',t)]
+        units=[]
+        for step in phase['instructions']:
+            group=by_step[step['id']]
+            if group and all(r['kind']=='非操作内容' for r in group):
+                continue
+            pieces=list(clauses(step['text']))
+            for i,(offset,text) in enumerate(pieces):
+                end=pieces[i+1][0] if i+1<len(pieces) else len(step['text'])+1
+                selected=[r for r in group if offset<=r.get('offset',0)<end]
+                units.append((step,text,selected))
+        if not units:
+            units=[(None,phase['title'],[])]
+        for i,(step,text,selected) in enumerate(units):
+            key=pid if len(units)==1 else f'{pid}.{i+1:02d}'
+            for row in selected:
+                target[row['id']]=(key,text)
+            verbs=[r.get('display_verb',r['verb']) for r in selected
+                   if r['kind'] not in ('流程控制','非操作内容','数据记录','待识别')]
+            title=phase['title'] if len(units)==1 else next(iter(verbs),'')
+            if len(title)<4 or title in ('进行检测','待识别操作'):
+                title=next((label for term,label in [
+                    ('紫外分光光度计','使用紫外分光光度计检测'),('过滤','过滤样品'),('移取','移取液体'),
+                    ('称量','称量样品'),('水浴','水浴加热'),('搅拌','搅拌样品'),('静置','静置样品'),
+                    ('加液','加入液体'),('定容','补足规定体积')] if term in text),phase['title'])
+            label,subtitle=describe(text,title)
+            label=concise(label,'实验操作')
+            if label.strip('。')==subtitle:
+                label=next((label for term,label in [('水浴','水浴加热'),('搅拌','搅拌样品'),
+                    ('加热','加热样品'),('称量','称量样品'),('检测','检测样品'),('观察','观察样品状态')]
+                    if term in text),label)
+            subtitle=concise(subtitle,'',300)
+            if not subtitle or subtitle==label:
+                subtitle=label
+            if i==len(units)-1 and conditions:
+                subtitle='；'.join([subtitle,*dict.fromkeys(conditions)])
+            views.append(dict(id=key,document_step_id=step['id'] if step else pid,source_phase=pid,
+                source_title=concise(phase['title'],label),
+                label=label,subtitle=subtitle,requires=[views[-1]['id']] if i else phase['requires'],
+                conditions=phase.get('conditions',[]),inputs=phase.get('inputs',[]),output=phase['output'],
+                notes=phase.get('notes',[]),links=phase.get('input_links',[]),
+                branches=step.get('branch_evidence',[]) if step else []))
+        last[pid]=key
+    for view in views:
+        view['requires']=[last.get(k,k) for k in view['requires']]
+    return views,target,last
+
+
+def model_review(plan, library, profile, scope):
+    """Same restricted role contracts as registered plans, with document-owned view options."""
+    gateway = gateway_config()
+    if profile not in gateway.profiles:
+        raise ValueError('请选择可用的模型配置或本地整理')
+    scenario = dict(name=plan['name'],nodes=plan['nodes'],parameters=plan['parameters'],
+                    phases=[dict(id=p['id'],label=p['label'],diagram={'subtitle':p['subtitle']})
+                            for p in plan['phases']])
+    knowledge = runtime_rules(scenario_id=SCOPES.get(scope))
+    context = dict(workflow=plan,task=plan['name'],scenario=scenario,library=library,knowledge=knowledge,
+                   hard_checks={'issues':[dict(code='WORKFLOW_CONTRACT')] if plan['ordering'] else []},
+                   decision_contracts={})
+    stages = {}
+    for role in AGENTS:
+        failure = '审查输入不符合要求'
+        try:
+            contract = contracts(context, role)
+            context['decision_contracts'][role] = contract
+            packet = dict(prompt_context(context,role,stages),decision_contract=contract,
+                          response_schema=response_schema(contract))
+            if role=='ordering':
+                packet['dependencies'] = {p['id']:p['requires'] for p in plan['phases']}
+                packet['order_issues'] = plan['ordering']
+            content = json.dumps(packet,ensure_ascii=False)
+            if len(content.encode())>650000:
+                raise ValueError('审查内容过长')
+            failure = '模型连接或请求失败'
+            raw,usage = generate(gateway,gateway.profiles[profile],[
+                {'role':'system','content':SYSTEM+'\n当前职责：'+role},{'role':'user','content':content}])
+            failure = '模型未按规定的选项返回结果'
+            if len(raw.encode())>200000:
+                raise ValueError('返回过长')
+            answer = materialize(json.loads(raw),contract,role,context)
+            validate_agent_output(role,answer,context)
+            stages[role] = dict(status='completed',output=answer.model_dump(),usage=usage,
+                                prompt_sha256=digest(content))
+        except Exception:
+            # No raw upstream exception or partial output crosses the API boundary.
+            stages[role] = dict(status='failed',output=None,error=failure)
+    return stages
+
+
+def compose(flow, order, profile=''):
+    issues = review(flow,order)
+    matching_notice = ''
+    try:
+        mapping = match_document(flow,profile)
+    except ValueError:
+        if not profile:
+            raise
+        mapping = match_document(flow)
+        matching_notice = '模型的候选匹配未通过，仅保留文档已有选择、人工确认和规则匹配。'
+    result = check_document(flow,order,mapping,issues)
+    operations = active_operations()
+    calls = defaultdict(list)
+    for call in mapping['calls']:
+        calls[call['id'].rsplit('.',1)[0]].append(call)
+    instructions = {step['id']:step for phase in flow['phases'] for step in phase['instructions']}
+    nodes, fields = [], {}
+    phases, target, last = presentation_steps(result['phases'],mapping['requirements'])
+    for row in result['mapping']['requirements']:
+        step = instructions.get(row['step_id'],{})
+        phase_id,clause=target.get(row['id'],(last[row['phase']],row['context']))
+        base = dict(phase_id=phase_id,step_id=row['step_id'],source=row['source'],
+                    context=row['context'],requirement_id=row['id'],rule_ids=row.get('rule_ids',[]),
+                    prerequisites=step.get('requires',[]),feedback=row.get('feedback'),
+                    prerequisite=row.get('prerequisite'),required_signal=row.get('required_signal'))
+        if row['kind'] in ('流程控制','非操作内容','数据记录'):
+            nodes.append(dict(base,id=row['id'],kind='guard' if row['kind']=='流程控制' else 'note',
+                              label=row['prerequisite']['text'] if row.get('prerequisite') else row['verb'],
+                              requires_feedback=row.get('requires_feedback',[])))
+            continue
+        group = calls[row['id']]
+        if not group or any(c['operation_id'] not in operations for c in group):
+            gap = dict(base,id=row['id'],kind='gap',label=concise(row.get('display_verb',row['verb']),'核对操作'),
+                       purpose=concise(describe(clause,'')[1],'核对原文中的操作对象'),
+                       reason=row.get('reason','能力已变更，需重新匹配'),status=row['status'],
+                       method_gap=row.get('method_gap'))
+            nodes.append(gap)
+            continue
+        for call in group:
+            op = operations[call['operation_id']]
+            node = dict(base,id=call['id'],kind='action',operation_id=op['id'],operation_version=op['version'],
+                        operation_name=op['name'],label=op['name'] if len(group)>1 else call['label'],
+                        requires=[],arguments={k:{'value':v} for k,v in call.get('arguments',{}).items()})
+            bind_quantity(node,{**row,'context':clause},op,fields)
+            nodes.append(node)
+    ranks={phase['id']:i for i,phase in enumerate(phases)}
+    nodes.sort(key=lambda n:ranks[n['phase_id']])
+    if len(nodes)>5000 or len(set(n['id'] for n in nodes))!=len(nodes):
+        raise ValueError('操作数量过多或步骤编号重复，请拆分文档或核对编号')
+    plan = dict(source_type='workflow_document',name=flow['name'],version=flow['version'],
+                source_digest=digest(flow),knowledge_sha256=mapping['knowledge_sha256'],profile=profile,
+                phases=phases,nodes=nodes,parameters=fields,ordering=issues,questions=flow['questions'],
+                source_steps=instructions,integrity=result['integrity'],
+                capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False,
+                clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items() if v['editable']])
+    if profile:
+        used = {n['operation_id'] for n in nodes if n.get('operation_id')}
+        library = {'meta_operations':[operations[k] for k in sorted(used)]}
+        # Gaps are audit-only action requests, never projected as registered operations.
+        audit = {**plan,'nodes':[dict(n,kind='action') if n['kind']=='gap' else n for n in nodes]}
+        plan['agents'] = model_review(audit,library,profile,mapping['scenario'])
+    return plan

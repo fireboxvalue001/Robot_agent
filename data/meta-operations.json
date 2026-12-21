@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "library_id": "autolab.vd10.meta_operations",
-  "updated_at": "2026-12-14T00:00:00Z",
+  "updated_at": "2026-12-18T00:00:00Z",
   "categories": [
     {
       "id": "instrument",
@@ -7412,10 +7412,10 @@
     },
     {
       "id": "robot.meta.inspect_sample_appearance",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "name": "视觉检测",
       "category": "robot",
-      "description": "视觉模块按本次检测内容观察样品、加样过程或容器封闭部件，返回可见特征与图像证据。加样动作是否停止需对比连续画面。",
+      "description": "按指定内容观察样品、容器、管路或装置，返回可见特征与图像证据。动态现象需对比连续画面。仅反映可见迹象，不证明无泄漏、无堵塞或无溶剂残留，不提供精确液量。",
       "status": "interface_only",
       "execution_policy": "interface_only",
       "source": {
@@ -7455,7 +7455,14 @@
               "样品是否清澈透明",
               "样品外观是否均匀",
               "是否已停止加样",
-              "容器的封闭部件是否就位"
+              "容器的封闭部件是否就位",
+              "冷却水管路是否可见泄漏",
+              "装置是否可见泄漏",
+              "是否可见堵塞迹象",
+              "滤纸筒是否漂浮",
+              "是否出现异常暴沸",
+              "瓶内液量及液面变化",
+              "是否仍有可见游离溶剂"
             ]
           }
         },
@@ -14488,6 +14495,279 @@
         "related_instrument_ids": [
           "mortar"
         ]
+      }
+    },
+    {
+      "id": "robot.meta.drain_vessel",
+      "version": "1.0.0",
+      "name": "沥干容器残液",
+      "category": "robot",
+      "description": "沥干容器残液。只沥去清洗后残液，不代表已烘干或达到恒重。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "knowledge/operation_matching/README.md",
+        "sections": [
+          "文档操作补充"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "control_profile_id",
+          "target_id"
+        ],
+        "properties": {
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "drained"
+        ],
+        "properties": {
+          "drained": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.drain_vessel",
+            "name": "沥干容器残液",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "control_profile_id": "inputs.control_profile_id",
+              "target_id": "inputs.target_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "只沥去清洗后残液，不代表已烘干或达到恒重。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "将缺失的对象、编号或反馈视作已核实"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending"
+      }
+    },
+    {
+      "id": "robot.meta.assign_identifier",
+      "version": "1.0.0",
+      "name": "为指定对象登记编号",
+      "category": "robot",
+      "description": "为指定对象登记编号。只登记对象与编号的对应关系，不打印或粘贴标签。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "knowledge/operation_matching/README.md",
+        "sections": [
+          "文档操作补充"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "control_profile_id",
+          "target_id",
+          "identifier"
+        ],
+        "properties": {
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "identifier": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assigned"
+        ],
+        "properties": {
+          "assigned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.assign_identifier",
+            "name": "为指定对象登记编号",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "control_profile_id": "inputs.control_profile_id",
+              "target_id": "inputs.target_id",
+              "identifier": "inputs.identifier"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "只登记对象与编号的对应关系，不打印或粘贴标签。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "将缺失的对象、编号或反馈视作已核实"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending"
+      }
+    },
+    {
+      "id": "robot.meta.verify_identifier",
+      "version": "1.0.0",
+      "name": "核对指定对象的编号",
+      "category": "robot",
+      "description": "核对指定对象的编号。比对实际编号与预期编号，无法读取时停止核对。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "knowledge/operation_matching/README.md",
+        "sections": [
+          "文档操作补充"
+        ]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "control_profile_id",
+          "target_id",
+          "expected_identifier"
+        ],
+        "properties": {
+          "control_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_identifier": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "matches"
+        ],
+        "properties": {
+          "matches": {
+            "type": "boolean"
+          }
+        }
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.verify_identifier",
+            "name": "核对指定对象的编号",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "control_profile_id": "inputs.control_profile_id",
+              "target_id": "inputs.target_id",
+              "expected_identifier": "inputs.expected_identifier"
+            }
+          }
+        ]
+      },
+      "precondition_refs": [
+        "instrument.basic_operation.ready"
+      ],
+      "physical_requirements": [
+        "对象、控制配置及反馈接口须由对应模块登记和验证；不使用猜测参数。",
+        "比对实际编号与预期编号，无法读取时停止核对。"
+      ],
+      "capability_boundary": {
+        "allowed": [
+          "作为流程中的单步待适配接口"
+        ],
+        "forbidden": [
+          "接口入库视为实机已就绪或允许执行",
+          "将缺失的对象、编号或反馈视作已核实"
+        ]
+      },
+      "failure_policy": {
+        "default_action": "stop",
+        "max_retries": 0
+      },
+      "extensions": {
+        "operation_granularity": "single_action",
+        "hardware_binding": "pending"
       }
     }
   ]

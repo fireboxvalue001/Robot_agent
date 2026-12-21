@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="1030" viewBox="0 0 1740 1030" role="img" aria-label="湿式检测测试场地与工作台布局图">
+<style>.main-title,.intro,.panel-title,.panel-caption{font-family:'Microsoft YaHei',sans-serif;fill:#183247}.main-title{font-size:39px;font-weight:700}.intro,.panel-caption{font-size:18px;fill:#405970}.panel-title{font-size:25px;font-weight:700}</style>
+<rect width="1740" height="1030" fill="#eff4f8"/>
+<text x="39" y="66" class="main-title">湿式检测测试场地与工作台布局图</text>
+<text x="41" y="103" class="intro">俯视图  |  单位：mm  |  左右两图采用不同绘制比例</text>
+<text x="41" y="150" class="panel-title">01  三房四门平面图</text>
+<text x="739" y="150" class="panel-title">02  房间 A 工作台放大图</text>
+<text x="739" y="184" class="panel-caption">工作台尺寸：2400 × 1200 × 750（长 × 宽 × 高）</text>
+<svg id="room" x="19" y="171" width="690" height="823.542" viewBox="0 110 780 931">
+
+<defs><marker id="ar" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L7 4L0 7" fill="none" stroke="#56738b"/></marker><style>#room text{font-family:'Microsoft YaHei',sans-serif;fill:#17354b}#room .title{font-size:34px;font-weight:700}#room .subtitle{font-size:17px;fill:#45627a}#room .heading{font-size:21px;font-weight:700}#room .txt{font-size:16px}#room .small{font-size:13px;fill:#37556c}#room .calc{font-size:14px;fill:#37556c}#room .warn{font-size:14px;fill:#864713}#room .room{font-size:19px;font-weight:700}#room .wall{stroke:#253e51;stroke-width:4.5;stroke-linecap:square}#room .door{stroke:#258672;stroke-width:5;stroke-dasharray:7 4}#room .dim{stroke:#56738b;stroke-width:1;marker-start:url(#ar);marker-end:url(#ar)}#room .ext{stroke:#93a9b8;stroke-width:.8}#room .guide{stroke:#7894a8;stroke-width:1}#room .halo{paint-order:stroke;stroke:#fff;stroke-width:4;stroke-linejoin:round}
+</style></defs>
+<rect x="22" y="112" width="737" height="902" rx="17" fill="#fff"/>
+<path d="M145 876H653.4V497.8H145V717.9H187.16V775.56H145Z" fill="#edf5fb"/>
+<path d="M145 497.8H408.5V163H193.98V224.38H145Z" fill="#e9f5ef"/>
+<path d="M408.5 497.8H653.4V378.14H596.36V163H408.5Z" fill="#f0eef8"/>
+<line x1="145" y1="876" x2="145" y2="775.56" class="wall"/>
+<line x1="145" y1="775.56" x2="187.16" y2="775.56" class="wall"/>
+<line x1="187.16" y1="775.56" x2="187.16" y2="717.9" class="wall"/>
+<line x1="187.16" y1="717.9" x2="145" y2="717.9" class="wall"/>
+<line x1="145" y1="717.9" x2="145" y2="224.38" class="wall"/>
+<line x1="145" y1="224.38" x2="193.98" y2="224.38" class="wall"/>
+<line x1="193.98" y1="224.38" x2="193.98" y2="163" class="wall"/>
+<line x1="193.98" y1="163" x2="596.36" y2="163" class="wall"/>
+<line x1="596.36" y1="163" x2="596.36" y2="378.14" class="wall"/>
+<line x1="596.36" y1="378.14" x2="653.4" y2="378.14" class="wall"/>
+<line x1="653.4" y1="378.14" x2="653.4" y2="876" class="wall"/>
+<line x1="145" y1="876" x2="235.51999999999998" y2="876" class="wall"/>
+<line x1="328.52" y1="876" x2="540.56" y2="876" class="wall"/>
+<line x1="602.56" y1="876" x2="653.4" y2="876" class="wall"/>
+<line x1="145" y1="497.8" x2="348.98" y2="497.8" class="wall"/>
+<line x1="402.92" y1="497.8" x2="414.08" y2="497.8" class="wall"/>
+<line x1="468.02" y1="497.8" x2="653.4" y2="497.8" class="wall"/>
+<line x1="408.5" y1="497.8" x2="408.5" y2="163" class="wall"/>
+<line x1="235.51999999999998" y1="876" x2="328.52" y2="876" class="door"/>
+<line x1="540.56" y1="876" x2="602.56" y2="876" class="door"/>
+<line x1="348.98" y1="497.8" x2="402.92" y2="497.8" class="door"/>
+<line x1="414.08" y1="497.8" x2="468.02" y2="497.8" class="door"/>
+<text x="282.02" y="897.08" class="small" text-anchor="middle">门2</text>
+<text x="571.56" y="897.08" class="small" text-anchor="middle">门1</text>
+<text x="375.95" y="469.28000000000003" class="small" text-anchor="middle">门4</text>
+<text x="441.05" y="469.28000000000003" class="small" text-anchor="middle">门3</text>
+<rect x="329.76" y="801.6" width="148.8" height="74.4" rx="2" fill="#f8e4c9"/>
+<rect x="329.76" y="801.6" width="148.8" height="74.4" rx="2" fill="none" stroke="#8a602e" stroke-width="2"/>
+<text x="404.16" y="829.19" class="room" text-anchor="middle">工作台</text>
+<text x="404.16" y="851.51" class="small" text-anchor="middle">2400 × 1200</text>
+<line x1="478.56" y1="876" x2="478.56" y2="821.6" class="ext"/>
+<line x1="540.56" y1="876" x2="540.56" y2="821.6" class="ext"/>
+<line x1="478.56" y1="821.6" x2="540.56" y2="821.6" class="dim"/>
+<text x="509.55999999999995" y="814.6" class="small halo" text-anchor="middle">1000</text>
+<text x="272.1" y="321.1" class="room" text-anchor="middle">房间 B</text>
+<text x="507.7" y="321.1" class="room" text-anchor="middle">房间 C</text>
+<text x="399.2" y="652.8" class="room" text-anchor="middle">房间 A</text>
+<line x1="145" y1="163" x2="145" y2="141" class="ext"/>
+<line x1="408.5" y1="163" x2="408.5" y2="141" class="ext"/>
+<line x1="145" y1="141" x2="408.5" y2="141" class="dim"/>
+<text x="276.75" y="134" class="small halo" text-anchor="middle">4250</text>
+<line x1="408.5" y1="163" x2="408.5" y2="141" class="ext"/>
+<line x1="653.4" y1="163" x2="653.4" y2="141" class="ext"/>
+<line x1="408.5" y1="141" x2="653.4" y2="141" class="dim"/>
+<text x="530.95" y="134" class="small halo" text-anchor="middle">3950</text>
+<line x1="193.98" y1="163" x2="193.98" y2="182" class="ext"/>
+<line x1="408.5" y1="163" x2="408.5" y2="182" class="ext"/>
+<line x1="193.98" y1="182" x2="408.5" y2="182" class="dim"/>
+<text x="301.24" y="175" class="small halo" text-anchor="middle">3460</text>
+<line x1="408.5" y1="163" x2="408.5" y2="182" class="ext"/>
+<line x1="596.36" y1="163" x2="596.36" y2="182" class="ext"/>
+<line x1="408.5" y1="182" x2="596.36" y2="182" class="dim"/>
+<text x="502.43" y="175" class="small halo" text-anchor="middle">3030</text>
+<line x1="145" y1="876" x2="82" y2="876" class="ext"/>
+<line x1="145" y1="163" x2="82" y2="163" class="ext"/>
+<line x1="82" y1="876" x2="82" y2="163" class="dim"/>
+<text x="90" y="523.5" class="small halo" text-anchor="start">11500</text>
+<line x1="653.4" y1="497.8" x2="679" y2="497.8" class="ext"/>
+<line x1="653.4" y1="163" x2="679" y2="163" class="ext"/>
+<line x1="679" y1="497.8" x2="679" y2="163" class="dim"/>
+<text x="687" y="334.4" class="small halo" text-anchor="start">5400</text>
+<line x1="653.4" y1="876" x2="679" y2="876" class="ext"/>
+<line x1="653.4" y1="497.8" x2="679" y2="497.8" class="ext"/>
+<line x1="679" y1="876" x2="679" y2="497.8" class="dim"/>
+<text x="687" y="690.9" class="small halo" text-anchor="start">6100</text>
+<line x1="193.98" y1="224.38" x2="115" y2="224.38" class="ext"/>
+<line x1="193.98" y1="163" x2="115" y2="163" class="ext"/>
+<line x1="115" y1="224.38" x2="115" y2="163" class="dim"/>
+<text x="123" y="197.69" class="small halo" text-anchor="start">990</text>
+<line x1="145" y1="717.9" x2="113" y2="717.9" class="ext"/>
+<line x1="145" y1="497.8" x2="113" y2="497.8" class="ext"/>
+<line x1="113" y1="717.9" x2="113" y2="497.8" class="dim"/>
+<text x="121" y="611.85" class="small halo" text-anchor="start">3550</text>
+<line x1="187.16" y1="775.56" x2="112" y2="775.56" class="ext"/>
+<line x1="187.16" y1="717.9" x2="112" y2="717.9" class="ext"/>
+<line x1="112" y1="775.56" x2="112" y2="717.9" class="dim"/>
+<text x="120" y="750.73" class="small halo" text-anchor="start">930</text>
+<line x1="145" y1="876" x2="111" y2="876" class="ext"/>
+<line x1="145" y1="775.56" x2="111" y2="775.56" class="ext"/>
+<line x1="111" y1="876" x2="111" y2="775.56" class="dim"/>
+<text x="119" y="829.78" class="small halo" text-anchor="start">1620</text>
+<line x1="145" y1="224.38" x2="145" y2="253.38" class="ext"/>
+<line x1="193.98" y1="224.38" x2="193.98" y2="253.38" class="ext"/>
+<line x1="145" y1="253.38" x2="193.98" y2="253.38" class="dim"/>
+<text x="169.49" y="246.38" class="small halo" text-anchor="middle">790</text>
+<line x1="145" y1="717.9" x2="145" y2="747.9" class="ext"/>
+<line x1="187.16" y1="717.9" x2="187.16" y2="747.9" class="ext"/>
+<line x1="145" y1="747.9" x2="187.16" y2="747.9" class="dim"/>
+<text x="166.07999999999998" y="740.9" class="small halo" text-anchor="middle">680</text>
+<line x1="596.36" y1="378.14" x2="620" y2="378.14" class="ext"/>
+<line x1="596.36" y1="163" x2="620" y2="163" class="ext"/>
+<line x1="620" y1="378.14" x2="620" y2="163" class="dim"/>
+<text x="628" y="274.57" class="small halo" text-anchor="start">3470</text>
+<line x1="653.4" y1="497.8" x2="636" y2="497.8" class="ext"/>
+<line x1="653.4" y1="378.14" x2="636" y2="378.14" class="ext"/>
+<line x1="636" y1="497.8" x2="636" y2="378.14" class="dim"/>
+<text x="644" y="441.97" class="small halo" text-anchor="start">1930</text>
+<line x1="596.36" y1="378.14" x2="596.36" y2="367.14" class="ext"/>
+<line x1="653.4" y1="378.14" x2="653.4" y2="367.14" class="ext"/>
+<line x1="596.36" y1="367.14" x2="653.4" y2="367.14" class="dim"/>
+<text x="624.88" y="360.14" class="small halo" text-anchor="middle">920</text>
+<line x1="145" y1="497.8" x2="145" y2="520.8" class="ext"/>
+<line x1="348.98" y1="497.8" x2="348.98" y2="520.8" class="ext"/>
+<line x1="402.92" y1="497.8" x2="402.92" y2="520.8" class="ext"/>
+<line x1="414.08" y1="497.8" x2="414.08" y2="520.8" class="ext"/>
+<line x1="468.02" y1="497.8" x2="468.02" y2="520.8" class="ext"/>
+<line x1="653.4" y1="497.8" x2="653.4" y2="520.8" class="ext"/>
+<line x1="145" y1="520.8" x2="348.98" y2="520.8" class="dim"/>
+<text x="246.99" y="513.8" class="small halo" text-anchor="middle">3290</text>
+<line x1="348.98" y1="520.8" x2="402.92" y2="520.8" class="dim"/>
+<text x="375.95" y="513.8" class="small halo" text-anchor="middle">870</text>
+<line x1="414.08" y1="520.8" x2="468.02" y2="520.8" class="dim"/>
+<text x="441.05" y="513.8" class="small halo" text-anchor="middle">870</text>
+<line x1="468.02" y1="520.8" x2="653.4" y2="520.8" class="dim"/>
+<text x="560.71" y="513.8" class="small halo" text-anchor="middle">2990</text>
+<path d="M402.92 520.8V547H414.08V520.8 M408.5 547V558" class="ext" fill="none"/>
+<text x="408.5" y="574" class="small halo" text-anchor="middle">门间墙段 180</text>
+<line x1="145" y1="876" x2="145" y2="932" class="ext"/>
+<line x1="235.51999999999998" y1="876" x2="235.51999999999998" y2="932" class="ext"/>
+<line x1="145" y1="932" x2="235.51999999999998" y2="932" class="dim"/>
+<text x="190.26" y="925" class="small halo" text-anchor="middle">1460</text>
+<line x1="235.51999999999998" y1="876" x2="235.51999999999998" y2="932" class="ext"/>
+<line x1="328.52" y1="876" x2="328.52" y2="932" class="ext"/>
+<line x1="235.51999999999998" y1="932" x2="328.52" y2="932" class="dim"/>
+<text x="282.02" y="925" class="small halo" text-anchor="middle">1500</text>
+<line x1="328.52" y1="876" x2="328.52" y2="932" class="ext"/>
+<line x1="540.56" y1="876" x2="540.56" y2="932" class="ext"/>
+<line x1="328.52" y1="932" x2="540.56" y2="932" class="dim"/>
+<text x="434.53999999999996" y="925" class="small halo" text-anchor="middle">3420</text>
+<line x1="540.56" y1="876" x2="540.56" y2="932" class="ext"/>
+<line x1="602.56" y1="876" x2="602.56" y2="932" class="ext"/>
+<line x1="540.56" y1="932" x2="602.56" y2="932" class="dim"/>
+<text x="571.56" y="925" class="small halo" text-anchor="middle">1000</text>
+<line x1="602.56" y1="876" x2="602.56" y2="932" class="ext"/>
+<line x1="653.4" y1="876" x2="653.4" y2="932" class="ext"/>
+<line x1="602.56" y1="932" x2="653.4" y2="932" class="dim"/>
+<text x="627.98" y="925" class="small halo" text-anchor="middle">820</text>
+<line x1="145" y1="876" x2="145" y2="978" class="ext"/>
+<line x1="653.4" y1="876" x2="653.4" y2="978" class="ext"/>
+<line x1="145" y1="978" x2="653.4" y2="978" class="dim"/>
+<text x="399.2" y="971" class="small halo" text-anchor="middle">8200</text>
+
+</svg>
+<svg id="bench" x="717" y="209" width="1004" height="529.5468" viewBox="0 116 1240 654">
+
+<defs>
+  <marker id="arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L7 4L0 7" fill="none" stroke="#56738b"/></marker>
+  <style>#bench text{font-family:'Microsoft YaHei',sans-serif;fill:#183247}#bench .title{font-size:34px;font-weight:700}#bench .zone{font-size:26px;font-weight:700}#bench .label{font-size:16px}#bench .small{font-size:15px;fill:#405970}#bench .dim{fill:none;stroke:#56738b;marker-start:url(#arrow);marker-end:url(#arrow)}#bench .ext{fill:none;stroke:#93a9b8;stroke-width:1}#bench .halo{paint-order:stroke;stroke:#fff;stroke-width:5;stroke-linejoin:round}</style>
+</defs>
+<rect x="26" y="119" width="1188" height="647" rx="16" fill="#fff"/>
+<path class="ext" d="M142 196V159M1102 196V159M142 196H77M142 676H77M1102 196H1153M1102 436H1153"/>
+<path class="dim" d="M142 161H1102M84 196V676M1148 196V436"/>
+<text x="622" y="153" class="small halo" text-anchor="middle">2400</text>
+<text x="74" y="441" class="small halo" text-anchor="end">1200</text>
+<text x="1160" y="322" class="small halo">600</text>
+<rect x="142" y="196" width="960" height="480" fill="#f7fafc"/>
+<rect x="142" y="196" width="240" height="240" fill="#eee7f9" stroke="#7892a6"/><text x="162" y="240" class="zone">C复称区</text><text x="162" y="273" class="small">600 × 600</text><text x="162" y="321" class="label">独立定量加料测试</text><text x="162" y="348" class="label">电子秤、接料杯</text><text x="162" y="375" class="label">振动送料附件、测试颗粒</text>
+<rect x="382" y="196" width="240" height="240" fill="#dff2e7" stroke="#7892a6"/><text x="402" y="240" class="zone">B组装区</text><text x="402" y="273" class="small">600 × 600</text><text x="402" y="321" class="label">送样到位、面板点击</text><text x="402" y="348" class="label">模拟进样座、模拟面板</text><text x="402" y="375" class="label">固定式物理点击器</text>
+<rect x="622" y="196" width="240" height="240" fill="#e1effc" stroke="#7892a6"/><text x="642" y="240" class="zone">A备料区</text><text x="642" y="273" class="small">600 × 600</text><text x="642" y="321" class="label">样品瓶、稀释液瓶（清水）</text><text x="642" y="348" class="label">试管、试管架、标签</text><text x="642" y="375" class="label">开盖机、移液枪、摇匀器</text>
+<rect x="862" y="196" width="240" height="240" fill="#fbefdd" stroke="#7892a6"/><text x="882" y="240" class="zone">D归位区</text><text x="882" y="273" class="small">600 × 600</text><text x="882" y="321" class="label">空容器、瓶盖和待用夹具</text><text x="882" y="348" class="label">试管架、标识托盘</text><text x="882" y="375" class="label">取放试管使用三爪试管夹</text>
+<rect x="142" y="196" width="960" height="480" fill="none" stroke="#395771" stroke-width="2"/>
+<path d="M142 436H1102" fill="none" stroke="#48759a" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="176" y="429" width="892" height="14" rx="7" fill="#acd0ef" stroke="#2c6798"/>
+<path d="M176 436H1068" fill="none" stroke="#2c6798" stroke-dasharray="7 4"/>
+<g aria-label="机械臂底座安装在滑轨的滑台上">
+<rect x="491" y="419" width="78" height="34" rx="7" fill="#255473" stroke="#fff" stroke-width="2"/>
+<path d="M530 436L496 478L449 492" fill="none" stroke="#255473" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="530" cy="436" r="12" fill="#fff" stroke="#255473" stroke-width="4"/>
+<circle cx="496" cy="478" r="8" fill="#fff" stroke="#255473" stroke-width="4"/>
+<path d="M449 492L438 492M438 485V499M438 485H430M438 499H430" fill="none" stroke="#255473" stroke-width="3" stroke-linecap="round"/>
+<path d="M569 453L592 480H616" fill="none" stroke="#255473" stroke-width="1.5"/>
+<text x="628" y="485" class="zone" style="font-size:21px">机械臂安装在滑台上</text>
+<text x="628" y="511" class="small">滑台带动机械臂沿滑轨移动</text>
+</g>
+<text x="622" y="561" class="small" text-anchor="middle">滑轨中心线距台面上边 600，与工作区下边线重合</text>
+<text x="622" y="586" class="small" text-anchor="middle">机械臂与滑台仅示意安装关系，不表示实际大小或行程</text>
+<text x="622" y="721" class="label" text-anchor="middle">上边从右到左：D归位区 → A备料区 → B组装区 → C复称区</text>
+
+</svg>
+<rect x="738" y="762" width="960" height="86" rx="12" fill="#e1ebf4"/>
+<text x="760" y="796" class="panel-title" style="font-size:20px">工作台在总图中的位置</text>
+<text x="760" y="827" class="panel-caption">紧贴房间 A 下边墙，桌右边距门1左门框 1000。</text>
+<text x="758" y="899" class="panel-title" style="font-size:20px">本轮操作顺序</text>
+<text x="758" y="934" class="panel-caption">A区开盖、移液、摇匀 → B区送样、点击面板并显示预设结果</text>
+<text x="758" y="968" class="panel-caption">C区定量加料另做，不加入 T01；D区用于物品存放和归位。</text>
+</svg>

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="840" viewBox="0 0 1440 840" role="img" aria-label="实验室与机械臂滑轨平面布局"><defs><marker id="m" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9" fill="none" stroke="#47617a" stroke-width="1.5"/></marker><style>text{font-family:'Microsoft YaHei',sans-serif;fill:#183247}.title{font-size:34px;font-weight:700}.head{font-size:23px;font-weight:700}.txt{font-size:17px}.sm{font-size:14px;fill:#405970}.bold{font-size:16px;font-weight:700}.l{stroke:#395771;stroke-width:2;fill:none}.wall{stroke:#213b50;stroke-width:4;fill:none}.dim{stroke:#47617a;stroke-width:1.2;marker-start:url(#m);marker-end:url(#m);fill:none}.dash{stroke:#648098;stroke-width:1.3;stroke-dasharray:5 4;fill:none}.door{stroke:#258270;stroke-width:5}.axis{stroke:#22639e;stroke-width:2;stroke-dasharray:5 3}.work{font-size:14px;font-weight:700}.reach{fill:none;stroke:#4973a6;stroke-width:1.4;stroke-dasharray:7 5}.near{fill:#fae9dc;stroke:#b06d3b;stroke-dasharray:4 3}.stop{fill:#1b659f}</style></defs>
+<rect x="0" y="0" width="1440" height="840" rx="0" fill="#eff4f8" stroke="none"/>
+<text x="40" y="58" class="title" text-anchor="start">油脂抽提测试场地平面布局</text>
+<text x="42" y="90" class="txt" text-anchor="start">按现场草图还原 · 单位：cm · 常温清水测试</text>
+<rect x="26" y="116" width="756" height="695" rx="16" fill="#fff" stroke="#d0dce6"/>
+<rect x="800" y="116" width="614" height="695" rx="16" fill="#fff" stroke="#d0dce6"/>
+<text x="52" y="155" class="head" text-anchor="start">01  实验室全景</text>
+<text x="826" y="155" class="head" text-anchor="start">02  桌面放大</text>
+<path class="wall" d="M79 702.1L79 208"/>
+<path class="wall" d="M79 208L743.2 208"/>
+<path class="wall" d="M743.2 208L743.2 702.1"/>
+<path class="wall" d="M79 702.1L198.88 702.1"/>
+<path class="wall" d="M320.38 702.1L595.7800000000001 702.1"/>
+<path class="wall" d="M676.7800000000001 702.1L743.2 702.1"/>
+<path class="door" d="M198.88 702.1L320.38 702.1"/>
+<path class="door" d="M595.7800000000001 702.1L676.7800000000001 702.1"/>
+<path class="dim" d="M79 188L743.2 188"/>
+<text x="411.1" y="181" class="sm" text-anchor="middle">820</text>
+<path class="dim" d="M65 208L65 702.1"/>
+<text x="62" y="447.05" class="sm" text-anchor="middle">610</text>
+<rect x="255.58" y="459.1" width="194.4" height="97.2" rx="3" fill="#e9f2fb" stroke="#496a83"/>
+<text x="265.3" y="499.6" class="bold" text-anchor="start">工作台</text>
+<text x="265.3" y="521.47" class="sm" text-anchor="start">240 × 120</text>
+<path class="axis" d="M401.38 463.96000000000004L401.38 551.44"/>
+<rect x="425.68" y="459.1" width="24.3" height="24.3" rx="0" fill="#ece5fa" stroke="#7d99ae"/>
+<text x="437.83000000000004" y="476.25" class="work" text-anchor="middle">C</text>
+<rect x="425.68" y="483.40000000000003" width="24.3" height="24.3" rx="0" fill="#d9efe3" stroke="#7d99ae"/>
+<text x="437.83000000000004" y="500.55" class="work" text-anchor="middle">B</text>
+<rect x="425.68" y="507.70000000000005" width="24.3" height="24.3" rx="0" fill="#e0efff" stroke="#7d99ae"/>
+<text x="437.83000000000004" y="524.85" class="work" text-anchor="middle">A</text>
+<rect x="425.68" y="532" width="24.3" height="24.3" rx="0" fill="#faecd9" stroke="#7d99ae"/>
+<text x="437.83000000000004" y="549.1500000000001" class="work" text-anchor="middle">D</text>
+<path class="dash" d="M595.7800000000001 556.3L595.7800000000001 702.1"/>
+<path class="dim" d="M449.98 556.3L595.7800000000001 556.3"/>
+<text x="522.8800000000001" y="547.3" class="sm" text-anchor="middle">180</text>
+<path class="dim" d="M595.7800000000001 556.3L595.7800000000001 702.1"/>
+<text x="617.7800000000001" y="629.2" class="sm" text-anchor="middle">180</text>
+<text x="138.94" y="728.1" class="sm" text-anchor="middle">148</text>
+<text x="259.63" y="728.1" class="sm" text-anchor="middle">门1：150</text>
+<text x="636.2800000000001" y="728.1" class="sm" text-anchor="middle">门2：100</text>
+<text x="709.99" y="728.1" class="sm" text-anchor="middle">82</text>
+<text x="52" y="780" class="sm" text-anchor="start">桌子右边缘距右门左门框 180；桌子下边缘距两门所在墙 180。</text>
+<text x="52" y="801" class="sm" text-anchor="start">绿色线段为门洞；门扇开启方向未标注。</text>
+<g>
+<rect x="849" y="263" width="480" height="240" rx="3" fill="#f5f8fc" stroke="#496a83"/>
+<path class="dim" d="M849 229L1329 229"/>
+<text x="1089" y="220" class="sm" text-anchor="middle">240</text>
+<path class="dim" d="M834 263L834 503"/>
+<text x="830" y="391" class="sm" text-anchor="middle">120</text>
+<path class="dim" d="M1209 247L1329 247"/>
+<text x="1269" y="240" class="sm" text-anchor="middle">60</text>
+<rect x="1269" y="263" width="60" height="60" rx="0" fill="#ece5fa" stroke="#7897ad"/>
+<text x="1299" y="297" class="head" text-anchor="middle">C</text>
+<text x="1341" y="297" class="sm" text-anchor="start">复称区</text>
+<rect x="1269" y="323" width="60" height="60" rx="0" fill="#d9efe3" stroke="#7897ad"/>
+<text x="1299" y="357" class="head" text-anchor="middle">B</text>
+<text x="1341" y="357" class="sm" text-anchor="start">组装区</text>
+<rect x="1269" y="383" width="60" height="60" rx="0" fill="#e0efff" stroke="#7897ad"/>
+<text x="1299" y="417" class="head" text-anchor="middle">A</text>
+<text x="1341" y="417" class="sm" text-anchor="start">备料区</text>
+<rect x="1269" y="443" width="60" height="60" rx="0" fill="#faecd9" stroke="#7897ad"/>
+<text x="1299" y="477" class="head" text-anchor="middle">D</text>
+<text x="1341" y="477" class="sm" text-anchor="start">归位区</text>
+<path class="axis" d="M1209 263L1209 503"/>
+<rect x="1202" y="282" width="14" height="202" rx="5" fill="#b9d7f0" stroke="#2874a9"/>
+<path d="M1100 382H1202" fill="none" stroke="#2874a9" stroke-width="1.4"/>
+<text x="1088" y="387" class="bold" text-anchor="end">滑轨位置</text>
+<text x="826" y="549" class="bold">四个工作区各 30 × 30，沿桌面短边并排。</text>
+<text x="826" y="577" class="sm">桌高 75；滑轨中心线距桌面右边缘 60。</text>
+<text x="826" y="605" class="sm">蓝色仅表示滑轨位置，不表示导轨长度。</text>
+</g>
+<rect x="826" y="614" width="278" height="87" rx="8" fill="#ece5fa"/>
+<text x="838" y="635" class="bold">C复称区</text>
+<text x="838" y="656" class="sm">塑料盒模拟烘干和冷却；</text>
+<text x="838" y="673" class="sm">电子秤复称后放入托盘1(结果托盘)。</text>
+<rect x="1109" y="614" width="278" height="87" rx="8" fill="#d9efe3"/>
+<text x="1121" y="635" class="bold">B组装区</text>
+<text x="1121" y="656" class="sm">组装、放入滤纸筒、倒清水及拆卸。</text>
+<text x="1121" y="673" class="sm">底座托瓶，支架和固定夹稳住玻璃件；</text>
+<text x="1121" y="690" class="sm">托盘2(防溢托盘)接洒漏清水。</text>
+<rect x="826" y="709" width="278" height="87" rx="8" fill="#e0efff"/>
+<text x="838" y="730" class="bold">A备料区</text>
+<text x="838" y="751" class="sm">料杯盛放可装填的小块，滤纸筒装料；</text>
+<text x="838" y="768" class="sm">带嘴水杯盛清水，供组装区倒水。</text>
+<rect x="1109" y="709" width="278" height="87" rx="8" fill="#faecd9"/>
+<text x="1121" y="730" class="bold">D归位区</text>
+<text x="1121" y="751" class="sm">存放空抽提瓶、索氏提取器和冷凝管；</text>
+<text x="1121" y="768" class="sm">拆下的提取器和冷凝管放回指定位置。</text>
+</svg>

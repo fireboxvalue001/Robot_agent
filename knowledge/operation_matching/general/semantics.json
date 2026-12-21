@@ -1,8 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "status": "approved",
-  "source": "既有匹配规则及用户 P06.03 水浴搅拌示例",
-  "approval": "用户要求区分封闭外观检查、水浴温度和搅拌时间，仅作编排",
+  "source": "data/meta-operations.json；既有匹配规则及用户水浴搅拌、波长调节示例",
+  "approval": "用户要求通用匹配已登记仪器操作，区分设定、测量和状态，仅作编排",
   "rules": [
     {"id":"semantics.7","verb":"旋紧","operation":"robot.meta.tighten_cap"},
     {"id":"semantics.8","verb":"加塞","operation":"robot.meta.insert_tip_or_stopper"},
@@ -10,12 +10,16 @@
     {"id":"semantics.15","pattern":"(?:核对|核验|检查)[^，；。]*通风","verb":"核对通风","operation":"lab.meta.verify_ventilation"},
     {"id":"semantics.16","pattern":"建立标准曲线","verb":"建立标准曲线","operation":"uv_spectrophotometer.meta.fit_standard_curve"},
     {"id":"semantics.17","pattern":"反算[^，。；]*浓度","verb":"反算浓度","operation":"uv_spectrophotometer.meta.calculate_concentration"},
-    {"id":"semantics.18","pattern":"波长设置为|设置(?:检测|测量)?波长","verb":"设置波长","operation":"uv_spectrophotometer.meta.set_wavelength"},
+    {"id":"semantics.18","pattern":"(?:检测|测量)?波长\\s*(?:设置为|设为|调整[至到为]|调[至到]|设定为)|(?:设置|设定|调整)(?:检测|测量)?波长(?:为|至|到)?","verb":"设置波长","operation":"uv_spectrophotometer.meta.set_wavelength"},
     {"id":"semantics.19","pattern":"设置[^，；。]*空白参比","verb":"设置空白参比","operation":"uv_spectrophotometer.meta.set_blank"},
     {"id":"semantics.20","pattern":"设置容器封闭状态","verb":"设置容器封闭状态","operation":null},
     {"id":"semantics.21","pattern":"(?:关闭|关停)水浴(?:加热)?","verb":"停止水浴","operation":"water_bath.meta.stop"},
     {"id":"semantics.22","pattern":"\\d+(?:\\.\\d+)?\\s*(?:℃|°C)\\s*水浴条件下","verb":"水浴加热","operation":"water_bath.meta.start"},
     {"id":"semantics.23","pattern":"停止[^，。；]{0,10}搅拌","verb":"停止搅拌","operation":"magnetic_stirrer.meta.stop"},
-    {"id":"semantics.24","pattern":"停止[^，。；]{1,12}和水浴","verb":"停止水浴","operation":"water_bath.meta.stop"}
+    {"id":"semantics.24","pattern":"停止[^，。；]{1,12}和水浴","verb":"停止水浴","operation":"water_bath.meta.stop"},
+    {"id":"semantics.25","pattern":"水浴(?:锅|槽)?的?温度\\s*(?:设置为|设为|调整[至到为]|调[至到]|设定为)|(?:设置|设定|调整)水浴(?:锅|槽)?的?温度","verb":"设置水浴温度","operation":"water_bath.meta.set_temperature"},
+    {"id":"semantics.26","pattern":"烘箱的?温度\\s*(?:设置为|设为|调整[至到为]|调[至到]|设定为)|(?:设置|设定|调整)烘箱的?温度","verb":"设置烘箱温度","operation":"drying_oven.meta.set_temperature"},
+    {"id":"semantics.27","pattern":"磁力搅拌器?的?转速\\s*(?:设置为|设为|调整[至到为]|调[至到]|设定为)|(?:设置|设定|调整)磁力搅拌器?的?转速","verb":"设置磁力搅拌转速","operation":"magnetic_stirrer.meta.set_speed"},
+    {"id":"semantics.28","pattern":"(?<!进行)检测(?=(?:样品|样液|溶液|滤液|待测液|对照液|标准液)?的?吸光度)","verb":"检测","operation":null}
   ]
 }

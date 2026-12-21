@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "approved",
   "source": "backend/workflow_docs/matching.py 迁移前的匹配规则；仅用于编排建议",
   "approval": "用户同意迁移既有匹配规则，非实验方法或执行批准",
@@ -22,7 +22,9 @@
     {"id":"reuse.31","verbs":["转入"],"candidates":["robot.meta.transfer_object"]},
     {"id":"reuse.32","verbs":["置于"],"candidates":["robot.meta.transfer_object"]},
     {"id":"reuse.33","verbs":["放置"],"candidates":["robot.meta.release_object"]},
-    {"id":"reuse.34","verbs":["核对编号"],"candidates":["robot.meta.identify_sample"]},
+    {"id":"reuse.34","verbs":["核对编号"],"pattern":"核对编号","operation":"robot.meta.verify_identifier"},
+    {"id":"reuse.56","verbs":["编号"],"pattern":"(?:并|进行|做好|^|[，、])编号","operation":"robot.meta.assign_identifier"},
+    {"id":"reuse.57","verbs":["沥干"],"pattern":"清洗|漂洗|冲洗|容器|瓶|试管","operation":"robot.meta.drain_vessel"},
     {"id":"reuse.35","verbs":["固定"],"candidates":["robot.meta.fasten_clamp"]},
     {"id":"reuse.36","verbs":["打开"],"candidates":["robot.meta.unscrew_cap"]},
     {"id":"reuse.37","verbs":["关闭"],"candidates":[]},

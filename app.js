@@ -43,6 +43,10 @@ let latestPlannerMessage = null;
 let latestPhysicalValidation = null;
 let latestReasoningTrace = null;
 let latestConditionalWorkflow = null;
+function isDocumentPlan() {
+  return latestConditionalWorkflow?.source_type === "workflow_document" &&
+    typeof DocumentDraft !== "undefined" && DocumentDraft.owns(latestConditionalWorkflow);
+}
 let latestConditionalInputText = null;
 let conditionalEditorDirty = false;
 let editorFeedback = null;
@@ -439,6 +443,10 @@ function bindStaticEvents() {
   });
   $("intent-input").addEventListener("input", () => {
     latestInputSource = "text";
+    if (isDocumentPlan()) {
+      renderAll();
+      return;
+    }
     if (!latestSemanticMessage) return;
     semanticResultStale = $("intent-input").value.trim() !==
       String(latestSemanticMessage.originalText || "").trim();
@@ -456,6 +464,7 @@ function bindStaticEvents() {
     if (event.ctrlKey && event.key === "Enter") generateWorkflowFromPreprocessing();
   });
   $("clear-flow").addEventListener("click", () => {
+    if (isDocumentPlan()) latestPlannerMessage = null;
     clearEditorFeedback();
     workflow = [];
     latestReasoningTrace = null;
@@ -474,7 +483,9 @@ function bindStaticEvents() {
     $(id).addEventListener("drop", (event) => {
       event.preventDefault();
       const metaId = event.dataTransfer.getData("text/meta-operation");
-      if (metaIndex.has(metaId)) addMetaOperation(metaId, { source: "从元操作能力库拖入" });
+      if (metaIndex.has(metaId)) addMetaOperation(metaId, { source: "从元操作能力库拖入",
+        target: isDocumentPlan() ? event.target.closest("[data-step-id]")?.dataset.stepId : null,
+        phase: isDocumentPlan() ? event.target.closest("[data-doc-phase]")?.dataset.docPhase : null });
     });
   });
   window.addEventListener("autolab:semantic-params", (event) => {
@@ -559,6 +570,7 @@ function receivePlannerResult(message, sourceLabel = "外部任务编排接口�
   if (latestConditionalWorkflow) {
     const projection = projectConditionalOperations(latestConditionalWorkflow);
     workflow = projection.steps;
+    if (isDocumentPlan()) DocumentDraft.project(workflow, latestConditionalWorkflow);
     const issues = latestPlannerMessage.warnings || [];
     issues.push(...projection.errors);
     lastAnalysis = { matched: latestPlannerMessage.status === "success" && !projection.errors.length,
@@ -869,6 +881,10 @@ function checkCapabilityCoverage(text) {
 
 async function generateWorkflowFromPreprocessing() {
   const text = $("intent-input").value.trim();
+  if (isDocumentPlan()) {
+    if (text === latestConditionalInputText) return DocumentDraft.submit();
+    if (!text || !confirm("改用当前文字重新编排？将退出文档草案，未保存的修改会被替换。")) return;
+  }
   if (!text) {
     lastAnalysis = { matched: false, message: "没有输入总体意图。", factors: [] };
     renderAll();
@@ -1318,12 +1334,14 @@ function appendMetaOperation(metaId, options = {}) {
 
 function addMetaOperation(metaId, options = {}) {
   if (!appendMetaOperation(metaId, options)) return;
+  if (isDocumentPlan()) DocumentDraft.place(workflow.at(-1), workflow.find(s=>s.id===options.target), options.phase);
   invalidateReasoningTrace("流程已手动加入元操作，需要重新进行AI编排和C2校验。");
   resetExecutionState();
   renderAll();
 }
 
 function invalidateReasoningTrace(message) {
+  if (isDocumentPlan()) return DocumentDraft.changed();
   if (latestConditionalWorkflow) conditionalEditorDirty = true;
   const revision = ++editorRevision;
   editorController?.abort();
@@ -1390,6 +1408,11 @@ function moveWorkflowStep(id, targetId) {
   if (from < 0 || to < 0 || from === to) return false;
   const [moved] = workflow.splice(from, 1);
   workflow.splice(to, 0, moved);
+  if (isDocumentPlan()) {
+    const target = workflow.find(step=>step.id===targetId);
+    moved.phaseId = target.phaseId;
+    moved.documentStage = target.documentStage;
+  }
   invalidateReasoningTrace("已调整卡片顺序，自动检查先后条件与数据依赖。");
   resetExecutionState();
   renderAll();
@@ -1703,6 +1726,7 @@ function isDataCalculationOnly() {
 }
 
 function validateWorkflow() {
+  if (isDocumentPlan()) return DocumentDraft.validate();
   const issues = [];
   let physicalReady = true;
 
@@ -1808,8 +1832,11 @@ function physicalMessage(step) {
 function renderAll() {
   if (!latestReasoningTrace) latestConditionalWorkflow = null;
   if (!latestConditionalWorkflow) conditionalEditorDirty = false;
+  const entry = $("clarification-input")?.closest?.(".intent-clarification");
+  if (entry) entry.hidden = isDocumentPlan();
   const checklist = $("clarification-checklist");
-  if (checklist) {
+  if (checklist && isDocumentPlan()) DocumentDraft.fields(checklist);
+  else if (checklist) {
     checklist.hidden = !latestConditionalWorkflow;
     checklist.innerHTML = latestConditionalWorkflow ? renderConfiguredClarifications(latestConditionalWorkflow) : "";
   }
@@ -1817,7 +1844,8 @@ function renderAll() {
     ? "可直接填写下方清单，也可在此按“参数名：数值单位”补充；方法审核问题需先由维护者处理。"
     : "例如：目标仪器是 VD10，检测项目为蒸馏特性；样品编号为 S-001";
   const validation = validateWorkflow();
-  renderReasoningTrace();
+  if (isDocumentPlan()) DocumentDraft.renderTrace($("reasoning-trace"), $("reasoning-decision"), validation);
+  else renderReasoningTrace();
   renderFlow(validation);
   renderIntentSummary();
   syncExecutionRecords();
@@ -2138,6 +2166,7 @@ function traceDisplayValue(value) {
 }
 
 function semanticStageStatus(validation) {
+  if (isDocumentPlan()) return validation.status;
   if (editorFeedback) return editorFeedbackStatus();
   const present = workflow.length > 0 || isDataCalculationOnly() || Boolean(latestConditionalWorkflow);
   if (!present) return {label: "待生成", tone: ""};
@@ -2163,6 +2192,7 @@ function renderFlow(validation) {
   $("semantic-flow").innerHTML = workflow.map((step, index) =>
     renderFlowCard(step, index, validation, false)
   ).join("");
+  if (isDocumentPlan()) DocumentDraft.cards(validation);
   if (calculationOnly) {
     const calculations = latestConditionalWorkflow.nodes.filter(node => node.kind === "compute");
     $("semantic-flow").innerHTML = `<li class="empty" role="status"><strong>已生成 ${calculations.length} 个软件计算步骤</strong><p>${calculations.map(node => escapeHtml(node.label)).join("；")}</p><p>本任务仅处理已有数据，无需添加机器人或仪器元操作；输入数据、依赖与计算规则见顶部流程。</p></li>`;
@@ -2170,7 +2200,7 @@ function renderFlow(validation) {
   const globalIssues = validation.issues.filter((issue) => !issue.physical && !issue.warning);
   const status = semanticStageStatus(validation);
   const clarificationInC1 = latestConditionalWorkflow?.clarifications?.length && !conditionalEditorDirty && status.tone !== "error";
-  if (globalIssues.length && !clarificationInC1) {
+  if (globalIssues.length && !clarificationInC1 && !isDocumentPlan()) {
     const detail = globalIssues.map(issue => {
       const step = issue.id && workflow.find(item => item.id === issue.id);
       return `<p>${escapeHtml(step ? `${step.callLabel || step.operation.name}：${issue.message}` : issue.message)}</p>`;
@@ -2190,6 +2220,7 @@ function renderFlow(validation) {
   });
 
   document.querySelectorAll("#semantic-flow .flow-card").forEach((card) => {
+    if (!card.dataset.stepId) return;
     card.addEventListener("dragstart", (event) => {
       event.dataTransfer.setData("text/workflow-step", card.dataset.stepId);
     });
@@ -2216,6 +2247,7 @@ function renderFlow(validation) {
 function renderFlowCard(step, index, validation, physicalStage) {
   const call = OperationDisplay.describe({ capabilityName: step.operation.name, label: step.callLabel,
     display: step.callDisplay, bindings: step.inputBindings || step.params, parameters: latestConditionalWorkflow?.parameters });
+  const title = isDocumentPlan() ? step.operation.name : call.title;
   const issue = validation.issues.find((item) =>
     item.id === step.id && Boolean(item.physical) === physicalStage
   );
@@ -2226,16 +2258,17 @@ function renderFlowCard(step, index, validation, physicalStage) {
   const deferredBindings = Object.entries(step.params).filter(([,v]) => external && v && typeof v === "object" &&
     (v.resource_ref || v.parameter_ref));
   const visibleParams = Object.fromEntries(Object.entries(step.params).filter(([k]) => !deferredBindings.some(([name]) => name === k)));
-  const parameterSummary = step.callDisplay?.fields ? call.summary : formatParameterSummary(visibleParams);
+  const parameterSummary = isDocumentPlan() ? DocumentDraft.summary(step) :
+    step.callDisplay?.fields ? call.summary : formatParameterSummary(visibleParams);
   return `
     <li class="flow-card flow-${escapeHtml(step.operation.category)} ${issue ? "warn" : ""}" data-step-id="${escapeHtml(step.id)}"
         ${physicalStage ? "" : 'draggable="true"'}>
       <span class="flow-index">${index + 1}</span>
       <div class="flow-main">
-        <strong>${escapeHtml(call.title)}</strong>
+        <strong>${escapeHtml(title)}</strong>
         ${step.documentStage ? `<span class="flow-meta">文档阶段：${escapeHtml(step.documentStage)}</span>` : ""}
         ${step.operation.category === "lab" ? '<span class="flow-meta">实验室环境类（底色表示类别，不代表报错）</span>' : ""}
-        ${call.title !== step.operation.name ? `<span class="flow-meta">使用能力：${escapeHtml(step.operation.name)}</span>` : ""}
+        ${title !== step.operation.name ? `<span class="flow-meta">使用能力：${escapeHtml(step.operation.name)}</span>` : ""}
         <code>${escapeHtml(step.operation.meta_operation_id)}</code>
         ${parameterSummary ? `<span class="flow-params">${escapeHtml(parameterSummary)}</span>` : ""}
         ${deferredBindings.length ? `<details class="flow-interface-bindings"><summary>外部接口待就绪（无需填写内部编号）</summary><span class="flow-params">${escapeHtml(formatParameterSummary(Object.fromEntries(deferredBindings)))}</span></details>` : ""}
@@ -2475,7 +2508,7 @@ function renderExecutionStatus(validation) {
     return;
   }
 
-  const runStatus = executionRun.status === "simulation_completed"
+  const runStatus = isDocumentPlan() ? "文档草案 · 未执行" : executionRun.status === "simulation_completed"
     ? "模拟执行完成"
     : "等待模拟执行";
   $("tab-status").innerHTML = `
@@ -2586,6 +2619,7 @@ function showToast(message) {
 }
 
 window.getAgentHarnessInput = () => {
+  if (isDocumentPlan()) throw new Error("文档审查请在导入实验文档中选择模型并应用该版本。此入口只对比已登记的场景。");
   if (!latestConditionalWorkflow || !latestReasoningTrace) throw new Error("请先生成已登记场景的条件流程。");
   if (localPlanningInProgress) throw new Error("正在生成流程，请等待本次编排完成后再审查。");
   if (conditionalEditorDirty) throw new Error("卡片已修改，请先重新生成完整条件流程；不会将旧图当作当前卡片提交。");
@@ -2594,6 +2628,7 @@ window.getAgentHarnessInput = () => {
 };
 
 window.getOfflineEvaluationInput = () => {
+  if (isDocumentPlan()) throw new Error("文档草案不参与预设场景执行对照。");
   if (!latestPlannerMessage) throw new Error("请先生成编排结果");
   if (conditionalEditorDirty) throw new Error("当前为手工编辑草案，实时校验结果见流程区；原始条件流程未自动重建，不能直接用于原计划的执行对照。");
   if (semanticResultStale) throw new Error("输入已修改，请先更新编排结果再验证");

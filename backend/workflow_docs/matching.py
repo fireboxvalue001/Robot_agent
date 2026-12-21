@@ -9,8 +9,9 @@ from .. import manual_import as registry
 from .skills import decide, VERBS, ROOT
 from .knowledge import MatchingKnowledge
 from .wording import plain, reading
+from . import evidence
 
-RULE_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+RULE_HASH = hashlib.sha256(Path(__file__).read_bytes()+Path(evidence.__file__).read_bytes()).hexdigest()
 
 
 def binding_key(flow, item):
@@ -32,6 +33,9 @@ def bind(conn, flow, item, oid, reason):
 
 KB = MatchingKnowledge()
 INSTRUMENTS = KB.instruments()
+ABSORBANCE = KB.rules['uv_spectrophotometer.3']
+OTHER_OPTICS = re.compile(r'荧光|激发波长|发射波长|透[射过]率|色谱|散射|发光强度|拉曼')
+READING_LIMIT = re.compile(r'(?:保证|确保)(?:测定|测量|读取)?(?:的)?(?:样品)?吸光度(?:值)?(?:应|需)?(?:在|为|介于|不超过|不低于)')
 PREDICATES = KB.general('perception')
 PHRASES = [r for r in KB.general('semantics') if 'pattern' in r]
 DIRECT = {r['verb']:r for r in KB.general('semantics') if 'pattern' not in r}
@@ -44,6 +48,16 @@ CONTROL, NOTICE, NEGATED, EXPLANATION, LOGIC, STOP, START = (
 
 
 def incidental(verb,before,after):
+    if before.endswith(('保证','确保')) and READING_LIMIT.match(before[-2:]+verb+after):
+        return True
+    if verb=='搅拌' and (after.startswith('器') or after.startswith(('时','期间','过程中')) and '搅拌' in before):
+        return True
+    if verb=='取样' and re.match(r'[，,]\s*取(?:合适|适量|约|\d)',after):
+        return True
+    if verb=='密封' and before.endswith('加塞') and not after.startswith(('性','是否')):
+        return True
+    if verb=='连接' and after.startswith(('好的','完成的')):
+        return True
     if verb=='确认':
         return before.endswith(('已','按','经')) or after.startswith(('的','量','方法'))
     if verb in ('取样','制备','测量','转移','稀释','读数','称量'):
@@ -59,12 +73,23 @@ def extract(flow):
         for n,condition in enumerate(phase.get('conditions',[])):
             if not any(condition in s['text'] for s in steps) and any(re.search(r['pattern'],condition) for r in PREDICATES):
                 steps.append(dict(id=f"{phase['id']}:condition{n}",source=phase['source'],text=condition,actions=[]))
-        for step in steps:
+        for step_index,step in enumerate(steps):
             text = step['text']
             lines = reading(text)
             base = dict(phase=phase['id'],step_id=step['id'],context=text,source=step['source'],
                         tools=phase['tools'],quantities=step.get('quantities',[]),
                         conditions=step.get('conditions',[]),inputs=phase.get('inputs',[]))
+            limit = READING_LIMIT.match(text)
+            if limit and re.fullmatch(r'[\d\s.～~至到与和\-–]+(?:之间|范围内|以内)?[。；]?',text[limit.end():]):
+                previous = steps[step_index-1]['id'] if step_index else None
+                source = requirements[-1] if requirements else None
+                refs = []
+                if source and source['step_id']==previous and source['verb'] in ABSORBANCE['verbs']:
+                    source['measurement_limit'] = text
+                    refs.append(source['id'])
+                requirements.append(dict(base,id=step['id']+':guard',kind='流程控制',
+                                         verb='核对吸光度范围',requires_feedback=refs))
+                continue
             if '注意要点' in lines:
                 requirements.append(dict(base | {'quantities':[]},id=step['id']+':note',
                                          verb='使用实测样品净质量换算含量',kind='流程控制',
@@ -76,8 +101,19 @@ def extract(flow):
                 continue
             rows = []
             spans = []
+            for pattern,verb in ((evidence.BLANK_USE,'使用空白对照'),(evidence.REGRESSION,'带入标准曲线')):
+                for match in pattern.finditer(text):
+                    if NEGATED.search(text[:match.start()]) or NEGATED.search(match[0]):
+                        continue
+                    if verb=='带入标准曲线' and '带入标准曲线' in match[0]:
+                        continue  # Preserve the original action and any saved binding.
+                    spans.append(match.span())
+                    rows.append(dict(base,id=f"{step['id']}:meaning:{match.start()}",verb=verb,
+                                     kind='数据处理' if verb=='带入标准曲线' else '动作',position=match.start()))
             for i,rule in enumerate(PHRASES):
                 pattern,verb,target = rule['pattern'],rule['verb'],rule['operation']
+                if verb=='设置波长' and OTHER_OPTICS.search(text+' '+phase['tools']):
+                    continue
                 if verb=='设置容器封闭状态' and '前提' in lines:
                     continue
                 for m in re.finditer(pattern,text):
@@ -85,7 +121,8 @@ def extract(flow):
                         continue
                     spans.append(m.span())
                     rows.append(dict(base,id=f"{step['id']}:phrase{i}:{m.start()}",verb=verb,
-                                     kind='数据处理' if '反算' in verb else '动作',target=target,rule_ids=[rule['id']],position=m.end()))
+                                     kind='数据处理' if '反算' in verb else '动作',target=target,rule_ids=[rule['id']],
+                                     position=m.end()-1 if verb.startswith('设置') else m.end()))
             pending = []
             offset = 0
             for key in step['actions']:
@@ -97,13 +134,29 @@ def extract(flow):
                 pos = text.find(a['verb'],offset)
                 if pos>=0:
                     offset = pos+len(a['verb'])
+                    if a['verb']=='调整至':
+                        # Retain archived action IDs and any version-specific manual bindings.
+                        setting=next((r for r in rows if r['verb'].startswith('设置') and r['position']==offset-1),None)
+                        if setting:
+                            setting.update(id=a['id'],verb=a['verb'],origin_ids=[a['id']])
+                            continue
                     if (NEGATED.search(text[:pos]) or incidental(a['verb'],text[:pos],text[offset:])
                             or any(lo<=pos<hi for lo,hi in spans)):
                         continue
                 pending.append((a,pos))
             for i,rule in enumerate(PREDICATES):
-                pattern,kind,target,field,aliases = (rule[k] for k in ('pattern','kind','operation','field','aliases'))
-                for match in re.finditer(pattern,text):
+                for match in re.finditer(rule['pattern'],text):
+                    kind,target,field,aliases = (rule[k] for k in ('kind','operation','field','aliases'))
+                    criterion = rule.get('criterion')
+                    scope = rule.get('scope')
+                    if scope:
+                        clause = re.split('[；。]',text[:match.start()])[-1]
+                        water = bool(re.search('冷却水|冷凝水',clause))
+                        if scope in ('cooling_water','apparatus') and water != (scope=='cooling_water'):
+                            continue
+                        if ((scope=='apparatus' and not re.search('抽提器|提取器|装置|管路|设备',clause+phase['tools']))
+                                or (scope=='thimble' and '滤纸筒' not in clause+phase['tools'])):
+                            kind,target,field,criterion = '状态反馈',None,None,None
                     if match[0]=='设置容器封闭状态' and '前提' not in lines:
                         continue
                     if NEGATED.search(text[:match.start()]):
@@ -120,7 +173,7 @@ def extract(flow):
                     key = covered[0] if covered else f"{step['id']}:state{i}:{match.start()}"
                     verb = '确认混合均匀' if match[0] in ('混合均匀','搅拌均匀') else match[0]
                     rows.append(dict(base,id=key,verb=verb,kind=kind,target=target,field=field,
-                                     criterion=rule.get('criterion'),
+                                     criterion=criterion,
                                      position=match.end()-1,origin_ids=covered,rule_ids=[rule['id']]))
             for a,pos in pending:
                 v = a['verb']
@@ -131,12 +184,12 @@ def extract(flow):
                 if v=='加热' and text[max(0,pos-2):pos]=='水浴' and '停止水浴' in text:
                     continue
                 kind = '数据处理' if v=='计算' else a['kind']
-                if v=='冷却' and re.search('冷却.*(?:min|分钟|小时|后称量|至可安全)',text):
+                if v=='静置' or (v=='冷却' and re.search('冷却.*(?:min|分钟|小时|后称量|至可安全)',text)):
                     kind='流程控制'
                 if v=='记录' and re.search('质量|时间|加入量|次数',text):
                     kind='数据处理'
                 rows.append(dict(base,id=a['id'],verb=v,kind=kind,position=pos,
-                                 origin_ids=[a['id']],suggestion=a.get('selected')))
+                                 origin_ids=[a['id']]))
             if not rows and KB.patterns['RECORD'].search(text):
                 rows.append(dict(base,id=step['id']+':record',verb='关联保存',kind='数据记录',
                                  position=0,rule_ids=[RECORD['id']],owner='data_management'))
@@ -145,9 +198,15 @@ def extract(flow):
                     note = NOTICE.search(text) or NEGATED.match(text) or re.search('按经?确认|已确认的',text)
                     rows.append(dict(base,id=step['id']+':source',verb='原文说明' if note else '待识别操作',
                                      kind='非操作内容' if note else '待识别',position=0))
+            # A parenthetical prerequisite belongs before stirring, not a second start.
+            if re.search(r'搅拌[^（(]*[（(]搅拌时保持[^）)]*水浴加热',text) and not GUARDED_TEXT.search(text):
+                for row in rows:
+                    if row['verb']=='搅拌':
+                        row['position']=len(text)
+            evidence.merge_lid_positions(rows,text,phase['tools'])
             rows.sort(key=lambda r:r['position'])
             for row in rows:
-                del row['position']
+                row['offset']=row.pop('position')
                 verb = row['verb']
                 row['display_text'] = lines.get(verb,plain(text))
                 if row.get('criterion'):
@@ -177,13 +236,37 @@ def extract(flow):
                 else:
                     rows.append(guard)
             requirements.extend(rows)
+    evidence.interpret(flow,requirements,OTHER_OPTICS,NEGATED)
     return requirements
+
+
+GUARDED_TEXT = re.compile('若|否则|禁止|不得|无需|不应|如果')
+
+
+def measurement_scope(row):
+    """Limit the measured quantity to this action, not every instrument in the phase."""
+    text = row['context']
+    pos = max(0,row.get('offset',0))
+    left = re.split('[，,；;。]',text[:pos])[-1]
+    right = re.split(r'[；;。]|[，,](?!\s*(?:保证|确保|记录))|(?:并|再|然后)(?:读取|测量|测定|进行检测)',text[pos:])[0]
+    return left + right + row.get('measurement_limit','')
 
 
 def options_for(row, names, operations, scenario):
     verb = row['verb']
+    if row.get('method_gap'):
+        return [],[]
+    if row.get('sequence'):
+        ids=row['sequence']
+        if not all(oid in names for oid in ids):
+            return [],[]
+        return ids,ids
     text = row['context']
     scope = text+' '+row['tools']
+    if (verb in ('取合适','取样','取适量') and not GUARDED_TEXT.search(text)
+            and re.search(r'取(?:合适|样|适量)\s*[（(]?\s*约?\s*\d+(?:\.\d+)?\s*g(?:左右)?\s*[）)]?\s*(?:的)?样品',text,re.I)):
+        row['display_verb']='按目标质量取样'
+        row['target']='gravimetric_doser.meta.dispense'
     trace = row.setdefault('rule_ids',[])
     for rule in scenario:
         if verb in rule['verbs'] and re.search(rule['pattern'],scope):
@@ -193,7 +276,19 @@ def options_for(row, names, operations, scenario):
             return (list(dict.fromkeys(ids)),ids) if all(k in names for k in ids) else ([],[])
     selected = DIRECT.get(verb)
     for rule in INSTRUMENTS:
-        if verb in rule['verbs'] and re.search(rule['pattern'],scope) and 'target' not in row:
+        if verb not in rule['verbs'] or row.get('target'):
+            continue
+        evidence = scope
+        if rule is ABSORBANCE:
+            evidence = measurement_scope(row).replace('吸光值','吸光度')
+            if OTHER_OPTICS.search(scope) or NEGATED.search(evidence.partition('吸光度')[0]):
+                continue
+            if not re.search(rule['pattern'],evidence) and verb=='进行检测' and re.search(
+                    r'波长|分光光度计|\d\s*nm',scope,re.I):
+                trace.append(rule['id'])
+                row['candidate_reason']='已找到读取吸光度的能力，但未明确检测指标，请核对是否测量吸光度'
+                return [oid for oid in rule['operations'] if oid in names],[]
+        if re.search(rule['pattern'],evidence):
             trace.append(rule['id'])
             row['purpose']=rule['purpose']
             if len(rule['operations'])>1:
@@ -210,8 +305,19 @@ def options_for(row, names, operations, scenario):
     target_id = row.get('target',selected['operation'] if selected else None)
     if target_id and target_id not in names:
         return [],[]
+    if row.get('placement_state'):
+        states=operations[target_id]['inputs']['properties'].get('placement_state',{}).get('enum',[])
+        if row['placement_state'] not in states:
+            return [],[]
     label = names.get(target_id)
     suggestions = None
+    # Exact registered readouts outrank the generic "读取" fallback (no candidates).
+    if not label and verb in ('读取','测量','测定') and row['kind']=='动作':
+        reading = measurement_scope(row)
+        subject = re.fullmatch(r'(?:先|再|然后)?'+verb+r'\s*(.+?)\s*',reading)
+        exact = [oid for oid,name in names.items() if subject and name=='读取'+subject[1]]
+        if exact:
+            return exact,exact if len(exact)==1 else []
     if not label and verb in SUGGEST:
         trace.append(SUGGEST[verb]['id'])
         suggestions = [names[k] for k in SUGGEST[verb]['candidates'] if k in names]
@@ -228,6 +334,16 @@ def options_for(row, names, operations, scenario):
             suggestions=['按登记的换算方法计算样品含量']
     if verb=='收集' and '滤液' in text:
         suggestions=['收集指定体积滤液']
+        if re.search(r'收集(?:后续|随后流出的)?\s*\d+(?:\.\d+)?\s*ml\s*(?:的)?滤液',text,re.I):
+            oid='filtration_station.meta.collect_volume'
+            return ([oid],[oid]) if oid in names else ([],[])
+    if verb=='称取' and re.search('样品|试样|干样',text) and re.search(r'称量|记录实际.*质量|称取约?\s*\d+(?:\.\d+)?\s*(?:[mkμµ]?g\b|[mkμµ]?g(?=样|试|干)|毫克|克)',scope,re.I):
+        oid='robot.meta.read_balance_mass'
+        return ([oid],[oid]) if oid in names else ([],[])
+    if verb in ('干燥','复烘','烘干') and '烘箱' not in scope and not label:
+        if re.search('复烘|烘干|℃|°C',text) and 'drying_oven.meta.start' in names:
+            row['candidate_reason']='本步未明确使用的干燥设备，请核对是否使用烘箱'
+            return ['drying_oven.meta.start'],[]
     if verb=='装入' and '滤纸筒' in text:
         suggestions=['滤纸筒装入皮革样品']
     target = label or VERBS.get(verb)
@@ -281,6 +397,7 @@ def match_document(flow, profile=''):
     scenario = KB.scenario(flow['name'])
     jobs = []
     calls = []
+    matched_by_step = {}
     for row in rows:
         row.update(candidates=[],operation_ids=[],decision='rule')
         if row['kind'] in ('流程控制','非操作内容','数据记录'):
@@ -295,15 +412,17 @@ def match_document(flow, profile=''):
                 row['feedback'].update(criterion=row['criterion'],result=None,basis='视觉观察接口，尚未获得实测结果')
         choices,ids = options_for(row,names,operations,scenario)
         saved = bindings.get(binding_key(flow,row))
-        if saved and saved['operation_id'] in names and (
-                saved['reason']=='approved' or saved['operation_id'] in choices):
+        if not row.get('method_gap') and not row.get('sequence') and saved and saved['operation_id'] in names and (
+                (saved['reason']=='approved' and not row.get('criterion')) or saved['operation_id'] in choices):
             ids = [saved['operation_id']]
             row['decision']=saved['reason']
-        elif not ids and row.get('suggestion') in choices and row['kind']=='动作':
-            ids=[row['suggestion']]
-            row['decision']='document_model'
-        elif not ids and choices and profile and row['kind']=='动作':
+        elif profile and not ids and choices and row['kind']=='动作' and not row.get('candidate_reason'):
             jobs.append(row)
+        prior = matched_by_step.setdefault(row['step_id'],set())
+        if len(ids)>1 and any(r.startswith('compositions.') for r in row.get('rule_ids',[])):
+            # Only omit inferred prerequisites; explicit repeated actions remain independent.
+            ids = [oid for oid in ids[:-1] if oid not in prior] + ids[-1:]
+        prior.update(ids)
         row.update(candidates=choices,operation_ids=ids)
     hints = {k:dict(name=o['name'],inputs=o.get('input_hint') or list(o['inputs'].get('properties',{})),
                     outputs=o.get('output_hint') or list(o['outputs'].get('properties',{})))
@@ -316,9 +435,10 @@ def match_document(flow, profile=''):
             row.update(operation_ids=[row['selected']],decision='model')
         ids = row['operation_ids']
         if not ids:
-            row['status']='需要确认' if row['candidates'] or row['kind']=='待识别' else '能力缺失'
-            row['reason']=('已有相近操作，需确认能否返回所需结果' if row['candidates'] else
-                           '原文未拆出明确动作，需核对操作范围' if row['kind']=='待识别' else '未找到匹配的单步能力')
+            row['status']='需要确认' if row.get('method_gap') or row['candidates'] or row['kind']=='待识别' else '能力缺失'
+            row['reason']=row.get('method_gap') or (
+                row.get('candidate_reason','已有相近操作，需确认能否返回所需结果') if row['candidates'] else
+                '原文未拆出明确动作，需核对操作范围' if row['kind']=='待识别' else '未找到匹配的单步能力')
             row['proposal']=dict(title='' if row['kind']=='待识别' else ('判断' if row.get('feedback') else '')+row['verb'],
                                  inputs='样品图像' if row['kind']=='视觉观察' else '',
                                  outcome='满足、不满足或无法判断' if row.get('feedback') else '')
@@ -329,6 +449,8 @@ def match_document(flow, profile=''):
                                   label=row.get('display_verb',row['verb']),kind='action',operation_id=oid))
                 if oid=='robot.meta.inspect_sample_appearance' and row.get('criterion'):
                     calls[-1]['arguments'] = {'inspection_item':row['criterion']}
+                if oid=='robot.meta.place_vessel_lid' and row.get('placement_state'):
+                    calls[-1]['arguments'] = {'placement_state':row['placement_state']}
     return dict(name=flow['name'],version=flow['version'],profile=profile or 'local',
                 rules_sha256=RULE_HASH,knowledge_sha256=KB.digest,knowledge_sources=KB.sources,
                 scenario=KB.scenarios.get(flow['name']),

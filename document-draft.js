@@ -1,0 +1,299 @@
+// Document-only adapter. The saved definition stays separate from the editable card order.
+const DocumentDraft = (() => {
+  let activePhase, draft, pending = new Map();
+  // Both C3 panels use document headings; calls and parameter links retain their substep IDs.
+  const groups=new Map(), groupByStep=new Map();
+  function groupSteps(phases){
+    groups.clear();
+    groupByStep.clear();
+    for(const step of phases){
+      const id=step.source_phase||step.id;
+      if(!groups.has(id)) groups.set(id,{id,label:step.source_title||step.label,steps:[]});
+      groups.get(id).steps.push(step);
+      groupByStep.set(step.id,id);
+    }
+  }
+  const esc = value => escapeHtml(value);
+  const signature = () => JSON.stringify([taskId,$("intent-input").value,editorRevision,
+    workflow.map(s=>s.id),latestConditionalWorkflow?.parameters]);
+  function beforeApply(){
+    if(localPlanningInProgress) throw Error("请等待当前编排完成。");
+    if((workflow.length || latestConditionalWorkflow || latestPlannerMessage) &&
+        !confirm("替换当前编排和未保存的修改？已归档的文档不会改变。")) return null;
+    return signature();
+  }
+  function apply(plan,snapshot){
+    if(localPlanningInProgress || signature()!==snapshot) throw Error("当前任务已变化，请重新应用。");
+    if(plan.source_type!=="workflow_document" || plan.execution_allowed!==false || !plan.phases.length)
+      throw Error("不是有效的文档草案。");
+    const previous=isDocumentPlan() && latestConditionalWorkflow.source_digest===plan.source_digest
+      ? latestConditionalWorkflow : null;
+    for(const [key,field] of Object.entries(plan.parameters)){
+      const old=previous?.parameters[key];
+      if(field.editable && old?.editable && old.step_id===field.step_id && old.label===field.label)
+        field.value=old.value;
+    }
+    for(const n of plan.nodes){
+      if(n.kind!=="action") continue;
+      const op=metaIndex.get(n.operation_id);
+      if(!op || op.status==="disabled" || op.version!==n.operation_version){
+        n.kind="gap"; n.reason="能力库已更新，请刷新并重新匹配"; delete n.operation_id;
+      }
+    }
+    plan.clarifications=plan.clarifications.filter(c=>plan.parameters[c.field].value==null);
+    draft=plan;
+    groupSteps(plan.phases);
+    activePhase=groups.keys().next().value;
+    pending.clear();
+    const titles=[...groups.values()].slice(0,10).map(p=>p.label.replace(/[。；]$/,""));
+    const text="按照《"+plan.name+"》的文档流程，依次完成："+titles.join("、")+
+      (groups.size>10?"等 "+groups.size+" 个阶段。":"。");
+    $("intent-input").value=text;
+    $("clarification-input").value="";
+    latestSemanticMessage=null;
+    latestLocalSemanticPayload=null;
+    latestSemanticSource={type:"workflow_document"};
+    semanticResultStale=false;
+    taskId=createId("doc");
+    receivePlannerResult({status:"draft",workflow_definition:plan,reasoning_trace:{decision:{
+      status:"DOCUMENT_DRAFT",logical_executable:false}},warnings:[]});
+    $("reasoning-trace").closest("details").open=true;
+  }
+  function project(steps,plan){
+    const nodes=new Map(plan.nodes.map(n=>[n.id,n]));
+    for(const step of steps){
+      const n=nodes.get(step.id);
+      step.phaseId=groupByStep.get(n.phase_id);
+      step.documentStage=groups.get(step.phaseId).label;
+      step.documentSource=n;
+      step.source="流程文档 "+plan.version;
+      step.evidence=[n.step_id,n.source,n.context];
+    }
+  }
+  function place(step,target,selected){
+    const phase=target?.phaseId || selected || activePhase;
+    step.phaseId=phase;
+    step.documentStage=groups.get(phase).label;
+    const index=workflow.indexOf(step);
+    workflow.splice(index,1);
+    const ranks=[...groups.keys()];
+    const pos=target?workflow.indexOf(target):workflow.findIndex(s=>ranks.indexOf(s.phaseId)>ranks.indexOf(phase));
+    workflow.splice(pos<0?workflow.length:pos,0,step);
+  }
+  function changed(){
+    conditionalEditorDirty=true;
+    clearEditorFeedback();
+    draft.edit_revision=(draft.edit_revision||0)+1;
+  }
+  function restore(node){
+    const projection=projectConditionalOperations({...draft,nodes:[node]});
+    if(!projection.steps.length) return showToast("能力版本已变化，请重新应用该文档。");
+    project(projection.steps,draft);
+    const phase=groupByStep.get(node.phase_id);
+    const next=workflow.find(s=>s.phaseId===phase && s.documentSource &&
+      draft.nodes.indexOf(s.documentSource)>draft.nodes.indexOf(node));
+    workflow.push(projection.steps[0]);
+    place(projection.steps[0],next,phase);
+    changed();
+    resetExecutionState();
+    renderAll();
+  }
+  function validate(){
+    const issues=[];
+    const positions=new Map(workflow.map((s,i)=>[s.id,i]));
+    const missing=[], removed=[];
+    let last=null;
+    const sourceSteps=new Map();
+    for(const n of draft.nodes){
+      if(n.kind!=="action" && n.kind!=="gap") continue;
+      if(!sourceSteps.has(n.step_id)) sourceSteps.set(n.step_id,[]);
+      sourceSteps.get(n.step_id).push(n);
+    }
+    for(const node of draft.nodes){
+      if(node.kind==="gap"){ missing.push(node); continue; }
+      if(node.kind!=="action") continue;
+      if(!positions.has(node.id)){removed.push(node);continue;}
+      const unmet=node.prerequisites.find(key=>(sourceSteps.get(key)||[]).some(n=>
+        !positions.has(n.id) || positions.get(n.id)>=positions.get(node.id)));
+      if(unmet) issues.push({id:node.id,message:"前序步骤 "+unmet+" 尚未完整排在此操作之前。"});
+      else if(last && positions.get(last.id)>positions.get(node.id)) issues.push({id:node.id,
+        message:"与文档顺序不一致，应先完成「"+last.operation_name+"」。"});
+      last=node;
+    }
+    for(const step of workflow){
+      const n=step.documentSource;
+      const op=metaIndex.get(step.operation.meta_operation_id);
+      if(!op || op.status==="disabled" || op.version!==step.operation.version)
+        issues.push({id:step.id,message:"此操作已停用或版本已变化，请重新匹配。"});
+      else if(!n) issues.push({id:step.id,message:"手动添加的操作，请核对用途及前后关系。"});
+      else if(groupByStep.get(n.phase_id)!==step.phaseId) issues.push({id:step.id,message:"此操作原属 "+groupByStep.get(n.phase_id)+"，请核对跨阶段调整。"});
+    }
+    const pending=draft.clarifications.length;
+    const count=missing.length+removed.length;
+    const message=[count?count+" 项操作未覆盖":"",issues.length?"请核对卡片顺序和用途":"",
+      draft.ordering.length?"请核对前序关系":"",pending?"待补 "+pending+" 项实验参数":""].filter(Boolean).join(" · ");
+    const stale=latestConditionalInputText!==$("intent-input").value.trim();
+    const status={label:stale?"意图已变更，仍展示文档草案":message||"文档草案 · 未执行",tone:"warn"};
+    lastAnalysis={matched:true,message:status.label,factors:["来源：流程文档 "+draft.name+" · "+draft.version,
+      "本次范围："+groups.size+" 个阶段",status.label]};
+    return {semanticReady:false,physicalReady:false,issues,missing,removed,status};
+  }
+  function focusField(key){
+    const input=Array.from($("clarification-checklist").querySelectorAll("[data-doc-key]")).find(el=>el.dataset.docKey===key);
+    if(input){ input.closest("details").open=true; input.focus(); input.scrollIntoView({block:"center"}); }
+  }
+  function fields(panel){
+    const fields=Object.entries(draft.parameters).filter(([,v])=>v.editable);
+    const open=panel.querySelector("details")?.open;
+    panel.hidden=!fields.length;
+    panel.innerHTML=!fields.length?"":`<details class="doc-fields" ${open?"open":""}><summary>本次实验参数 · ${draft.clarifications.length?"待补 "+draft.clarifications.length+" 项":"已填写，可修改"}</summary>
+      ${fields.map(([key,v])=>`<label>${esc(v.step_id)} · ${esc(v.label)}
+        <input type="number" step="any" min="0" data-doc-key="${esc(key)}" value="${esc(pending.get(key)??v.value??"")}"> ${esc(v.unit)}</label>`).join("")}
+      <button type="button" class="button primary">应用实验参数</button></details>`;
+    for(const input of panel.querySelectorAll("[data-doc-key]")) input.oninput=()=>pending.set(input.dataset.docKey,input.value);
+    if(fields.length) panel.querySelector("button").onclick=submit;
+  }
+  function submit(){
+    if(latestConditionalInputText!==$("intent-input").value.trim()) return showToast("意图已修改，请先还原文档任务或重新编排。");
+    const inputs=[...$("clarification-checklist").querySelectorAll("[data-doc-key]")];
+    for(const input of inputs){
+      if(!input.checkValidity() || (input.value && !(input.valueAsNumber>0))){
+        input.focus(); return showToast("实验用量必须是正数。");
+      }
+    }
+    for(const input of inputs){
+      const field=draft.parameters[input.dataset.docKey];
+      const value=input.value?input.valueAsNumber:null;
+      if(field.value!==value) draft.parametersChanged=true;
+      field.value=value;
+    }
+    pending.clear();
+    draft.clarifications=Object.entries(draft.parameters).filter(([,v])=>v.editable && v.value==null)
+      .map(([field,v])=>({field,label:v.label,kind:"parameter"}));
+    for(const step of workflow) for(const [key,b] of Object.entries(step.inputBindings||{}))
+      if(b.parameter_ref) step.params[key]=draft.parameters[b.parameter_ref].value;
+    resetExecutionState();
+    renderAll();
+    showToast("文档草案已更新，卡片顺序保持不变。");
+  }
+  function select(id,toCards){
+    activePhase=id;
+    const list=document.querySelectorAll("[data-doc-phase]");
+    for(const el of list) el.classList.toggle("doc-selected",el.dataset.docPhase===id);
+    const target=Array.from(list).find(el=>el.dataset.docPhase===id && el.classList.contains(toCards?"doc-group":"doc-node"));
+    if(target){
+      if(!toCards) $("reasoning-trace").closest("details").open=true;
+      target.scrollIntoView({block:"center"});
+    }
+  }
+  function renderTrace(container,decision,v){
+    const agents=draft.agents;
+    const visual=agents?.visualization;
+    const modified=conditionalEditorDirty || draft.parametersChanged;
+    const views=new Map((visual?.output?.phases||[]).map(p=>[p.phase_id,p]));
+    decision.textContent=modified?"文档步骤 · 编排已修改":visual?(visual.output?"智能体 · 文档草案":"智能体图未生成"):"文档步骤预览";
+    decision.className="trace-decision pending";
+    if(visual && !visual.output){
+      container.innerHTML='<p class="doc-warning">可视化审查未完成。下方保留已匹配卡片，可重新应用文档或明确选择本地整理。</p>';
+      return;
+    }
+    const html=[...groups.values()].map(p=>{
+      const params=Object.entries(draft.parameters).filter(([,f])=>groupByStep.get(f.phase_id)===p.id && f.editable);
+      const warn=params.some(([,f])=>f.value==null);
+      const lines=p.steps.map(step=>{
+        const text=views.get(step.id)?.subtitle||step.subtitle||step.label;
+        const values=params.filter(([,f])=>f.phase_id===step.id).map(([key,f])=>f.value==null?
+          `<button type="button" class="doc-jump" data-key="${esc(key)}">待填写：${esc(f.label)}（点击填写）</button>`:
+          `<span>　${esc(f.label)}：${esc(f.value)} ${esc(f.unit)}</span>`).join("");
+        return `<li>${esc(text)}${values}</li>`;
+      });
+      return `<article class="doc-node ${warn?"doc-attention":""}" data-doc-phase="${esc(p.id)}">
+        <button type="button" class="doc-locate"><strong>${esc(p.id)}　${esc(p.label)}</strong></button>
+        <ol class="doc-substeps">${lines.join("")}</ol>
+        </article>`;
+    });
+    container.innerHTML=html.join('<div class="doc-arrow" aria-hidden="true">↓</div>');
+    for(const el of container.querySelectorAll(".doc-node")) el.onclick=e=>{
+      if(!e.target.closest(".doc-jump")) select(el.dataset.docPhase,true);
+    };
+    for(const el of container.querySelectorAll(".doc-jump")) el.onclick=()=>focusField(el.dataset.key);
+  }
+  function cards(v){
+    const panel=$("semantic-flow");
+    const notices=[draft.matching_notice,...draft.ordering].filter(Boolean);
+    const roles={capability:"能力检查",ordering:"时序检查",visualization:"流程图"};
+    for(const [key,agent] of Object.entries(draft.agents||{})){
+      if(agent.error) notices.push(roles[key]+"："+agent.error);
+      if(!conditionalEditorDirty && !draft.parametersChanged && key==="ordering")
+        for(const finding of agent.output?.findings||[]) if(finding.category!=="scope") notices.push(finding.description);
+    }
+    if(notices.length){
+      const notice=document.createElement("li");
+      notice.className="doc-warning";
+      notice.textContent=notices.join("；");
+      panel.append(notice);
+    }
+    const cardsById=new Map(Array.from(panel.querySelectorAll(".flow-card"),el=>[el.dataset.stepId,el]));
+    const rank=new Map(draft.nodes.map((n,i)=>[n.id,i]));
+    for(const p of groups.values()){
+      const group=document.createElement("li");
+      group.className="doc-group";
+      group.dataset.docPhase=p.id;
+      group.innerHTML='<button class="text-button">'+esc(p.id+"　"+p.label)+'</button>';
+      group.querySelector("button").onclick=()=>select(p.id,false);
+      panel.append(group);
+      const steps=workflow.filter(s=>s.phaseId===p.id);
+      for(const [index,step] of steps.entries()){
+        const card=cardsById.get(step.id);
+        card.dataset.docPhase=p.id;
+        card.querySelector(".flow-index").textContent=p.id+"."+String(index+1).padStart(2,"0");
+        card.onclick=e=>{if(!e.target.closest("button,summary,details")) select(p.id,false);};
+        if(step.documentSource){
+          const n=step.documentSource;
+          card.querySelector(".flow-main").insertAdjacentHTML("beforeend",'<details><summary>文档依据 · '+esc(n.step_id)+'</summary>'+esc(n.context)+'</details>');
+          for(const key of n.requires.filter(k=>draft.parameters[k].editable)){
+            const edit=document.createElement("button");
+            edit.className="text-button";
+            edit.textContent="填写或修改"+draft.parameters[key].label;
+            edit.onclick=()=>focusField(key);
+            card.querySelector(".flow-main").append(edit);
+          }
+        }
+        panel.append(card);
+      }
+      for(const n of [...v.missing,...v.removed].filter(n=>groupByStep.get(n.phase_id)===p.id)){
+        const gap=document.createElement("li");
+        gap.className="flow-card doc-gap";
+        gap.dataset.docPhase=p.id;
+        const description=n.purpose||n.context;
+        const label=n.method_gap?"待核对方法":n.kind==="gap"?"待补能力":"已移除";
+        const substep=p.steps.find(s=>s.id===n.phase_id);
+        const title=n.kind==="gap"?(n.label.length<4 || n.label==="待识别操作"?substep.label:n.label):n.operation_name;
+        gap.innerHTML='<span class="flow-index">!</span><div class="flow-main"><strong>'+esc(title)+
+          '</strong><span class="flow-meta">'+esc(description)+'</span></div><span class="doc-gap-label">'+label+'</span>';
+        const button=document.createElement("button");
+        button.className="text-button";
+        if(n.kind==="gap"){
+          button.textContent=n.method_gap?"核对原文 ↗":"补充元操作 ↗";
+          button.onclick=()=>window.openDocumentRequirement(draft.name,draft.version,n.requirement_id);
+        }else{
+          button.textContent="恢复操作";
+          button.onclick=()=>restore(n);
+        }
+        gap.querySelector(".flow-main").append(button);
+        const next=steps.find(s=>s.documentSource && rank.get(s.id)>rank.get(n.id));
+        const before=next && cardsById.get(next.id);
+        if(before) before.before(gap); else panel.append(gap);
+      }
+    }
+  }
+  function summary(step){
+    if(step.documentSource?.reference_note) return step.documentSource.reference_note;
+    return Object.entries(step.inputBindings||{}).map(([key,b])=>{
+      const f=draft.parameters[b.parameter_ref];
+      if(f) return f.label+"："+(f.value==null?"待填写":f.value+f.unit);
+      return formatParameterSummary({[key]:b.value});
+    }).join(" · ");
+  }
+  return {beforeApply,apply,project,place,changed,validate,fields,submit,renderTrace,cards,summary,owns:plan=>plan===draft};
+})();

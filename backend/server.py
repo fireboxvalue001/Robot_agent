@@ -48,7 +48,7 @@ META_OPERATION_LIBRARY = FRONTEND_DIR / "data" / "meta-operations.json"
 SPATIAL_LOCATION_LIBRARY = FRONTEND_DIR / "data" / "spatial-locations.json"
 PUBLIC_ASSETS = {
     "manual-import.js",
-    "workflow-docs.js", "workflow-docs.css",
+    "workflow-docs.js", "workflow-docs.css", "document-draft.js",
     "operation-display.js", "execution-history.js", "offline-eval-view.js", "offline-eval.css", "extraction-flow.js", "extraction-flow.css",
     "app.js", "document-intent.js", "index.html", "meta-operation.css", "mqtt-input.js",
     "agent-harness.js", "agent-harness.css",

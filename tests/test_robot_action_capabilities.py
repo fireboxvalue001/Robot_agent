@@ -26,15 +26,22 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
 
     def test_new_actions_are_single_steps_with_declared_control_profiles(self):
         Draft202012Validator(self.schema).validate(self.library)
-        self.assertEqual(len(self.actions), 22)
+        interfaces = {"robot.meta.drain_vessel", "robot.meta.assign_identifier", "robot.meta.verify_identifier"}
+        self.assertEqual(len(self.actions), 22 + len(interfaces))
+        self.assertTrue(interfaces.issubset({item["id"] for item in self.actions}))
         for item in self.actions:
             with self.subTest(operation=item["id"]):
                 self.assertEqual(item["category"], "robot")
-                self.assertEqual(item["status"], "draft")
+                self.assertEqual(item["status"], "interface_only" if item["id"] in interfaces else "draft")
                 self.assertEqual(len(item["operation_tree"]["children"]), 1)
                 self.assertIn("control_profile_id", item["inputs"]["required"])
-                self.assertTrue(item["extensions"]["control_requirements"])
-                self.assertTrue(item["extensions"]["control_profile"]["required_fields"])
+                if item["id"] in interfaces:
+                    self.assertEqual(item["execution_policy"], "interface_only")
+                    self.assertIn("target_id", item["inputs"]["required"])
+                    self.assertTrue(item["physical_requirements"])
+                else:
+                    self.assertTrue(item["extensions"]["control_requirements"])
+                    self.assertTrue(item["extensions"]["control_profile"]["required_fields"])
                 for value in item["operation_tree"]["children"][0]["parameter_bindings"].values():
                     self.assertIn(value.removeprefix("inputs."), item["inputs"]["properties"])
 
@@ -101,7 +108,7 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
         for scenario_id, expected_count in [("vd10_single_sample_demo", 5), ("liquid_transfer_demo", 1)]:
             store = KnowledgeStore(scenario_id=scenario_id)
             self.assertEqual(len(store.scenario["operations"]), expected_count)
-        self.assertEqual(store.metadata()["source_operation_count"], 132)
+        self.assertEqual(store.metadata()["source_operation_count"], 135)
 
 
 if __name__ == "__main__":
