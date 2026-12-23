@@ -7,6 +7,7 @@ FIELDS = {
     '输入':'inputs','输入条件':'inputs','所需材料':'inputs','投入':'inputs',
     '产出':'output','输出':'output','完成确认与产出':'output','输出结果':'output','预期结果':'output',
     '条件':'conditions','前置条件':'conditions','完成条件':'conditions','关键条件':'conditions',
+    '完成确认':'confirmation','资料依据':'reference','来源依据':'reference',
     '设备与器具':'tools','设备':'tools','仪器':'tools','工具':'tools',
     '步骤名称':'title','名称':'title','阶段':'title','步骤':'title','环节':'title',
     '操作':'action','操作内容':'action','工作内容':'action','步骤说明':'action','具体操作':'action',
@@ -16,6 +17,51 @@ FIELDS = {
     'equipment':'tools','conditions':'conditions','prerequisites':'prior','id':'number',
 }
 FIELD = re.compile('^('+ '|'.join(map(re.escape,FIELDS))+r')\s*[:：]\s*(.*)$',re.I)
+PREFIX = re.compile(r'^(P\d+)[\s：:]+(.+)$')
+SUFFIX = re.compile(r'^(?:\d+(?:[.、．]\s*|\s+))?([^：:。；\n]+?)\s*[（(]\s*(P\d+)\s*[）)]$')
+
+
+def phase_heading(text):
+    m = PREFIX.fullmatch(text)
+    if m:
+        return m.groups()
+    m = SUFFIX.fullmatch(text)
+    if m and not re.match(r'^(?:见|参见|引用|依赖|详见|参考|同上)',m[1]):
+        return m[2],m[1].strip()
+    return None
+
+
+def embedded_rows(blocks):
+    """A cell can contain a complete labelled phase. Keep adjacent comments out of its actions."""
+    headers = {}
+    for ref,text in blocks.items():
+        if '表' not in ref or '行' not in ref:
+            continue
+        table = ref.split('行')[0]
+        cells = text.split(' | ')
+        for index,cell in enumerate(cells):
+            lines = [s.strip() for s in cell.splitlines() if s.strip()]
+            if len(lines)<2 or not (heading:=phase_heading(lines[0])):
+                continue
+            if not any((m:=FIELD.match(line)) and FIELDS[m[1].lower()]=='action' for line in lines[1:]):
+                continue
+            entry = phase(*heading,ref,False)
+            for line in lines[1:]:
+                field = FIELD.match(line)
+                if field:
+                    assign_field(entry,FIELDS[field[1].lower()],field[2],ref)
+                else:
+                    entry['notes'].append(line)
+            header = headers.get(table)
+            for i,value in enumerate(cells):
+                if i!=index and value.strip():
+                    label = header[i] if header and len(header)==len(cells) else f'附注列{i+1}'
+                    entry['notes'].append(label+'：'+value.strip())
+            yield ref,entry
+            break
+        else:
+            if ref.endswith('行1'):
+                headers[table]=cells
 
 
 def phase(pid,title,ref,raw):
@@ -37,6 +83,8 @@ def assign_field(p,key,value,ref):
             p['requires']=[f'P{int(n):02d}' for n in re.findall(r'\d+',value)]
     elif key=='action':
         p['instructions'].append(dict(text=value,source=ref))
+    elif key in ('confirmation','reference'):
+        p['notes'].append(('完成确认：' if key=='confirmation' else '资料依据：')+value)
 
 
 def table_rows(blocks):

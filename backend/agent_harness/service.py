@@ -10,6 +10,7 @@ from ..planner.scenarios import ROOT, local_json
 from .checks import capability_report, hard_checks, prompt_context, validate_agent_output
 from .contracts import AGENTS
 from .decisions import ReportAssemblyError, contracts, materialize, response_schema
+from . import document_order
 from .knowledge import digest, runtime_rules, source_scenario
 from .models import gateway_config, generate
 from .store import RunStore, run_item, store_path
@@ -48,6 +49,15 @@ class HarnessService:
 
     def context(self, request):
         workflow = copy.deepcopy(request.workflow)
+        if workflow.get('source_type')=='workflow_document':
+            from ..workflow_docs import compose
+            context = compose.review_context(workflow)
+            context['task'] = request.task
+            context['prompt_version'] = PROMPT_VERSION
+            context['harness_code'] = {Path(f).name:digest(Path(f).read_bytes())
+                                       for f in (__file__,compose.__file__,document_order.__file__)}
+            context['decision_contracts'] = {role: contracts(context, role) for role in AGENTS}
+            return context
         scenario = source_scenario(workflow, self.root)
         if 'phases' not in scenario or len(workflow.get('phases', [])) > 100:
             raise ValueError('第一版仅支持已登记且不超过100阶段的条件流程')

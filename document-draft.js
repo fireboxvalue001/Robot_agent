@@ -3,7 +3,7 @@ const DocumentDraft = (() => {
   let activePhase, draft, pending = new Map();
   // Both C3 panels use document headings; calls and parameter links retain their substep IDs.
   const groups=new Map(), groupByStep=new Map();
-  function groupSteps(phases){
+  function groupSteps(phases,groups,groupByStep){
     groups.clear();
     groupByStep.clear();
     for(const step of phases){
@@ -42,7 +42,7 @@ const DocumentDraft = (() => {
     }
     plan.clarifications=plan.clarifications.filter(c=>plan.parameters[c.field].value==null);
     draft=plan;
-    groupSteps(plan.phases);
+    groupSteps(plan.phases,groups,groupByStep);
     activePhase=groups.keys().next().value;
     pending.clear();
     const titles=[...groups.values()].slice(0,10).map(p=>p.label.replace(/[。；]$/,""));
@@ -98,6 +98,9 @@ const DocumentDraft = (() => {
     resetExecutionState();
     renderAll();
   }
+  function orderReview(){
+    return !conditionalEditorDirty && !draft.parametersChanged && draft.agents?.ordering?.output;
+  }
   function validate(){
     const issues=[];
     const positions=new Map(workflow.map((s,i)=>[s.id,i]));
@@ -131,7 +134,8 @@ const DocumentDraft = (() => {
     const pending=draft.clarifications.length;
     const count=missing.length+removed.length;
     const message=[count?count+" 项操作未覆盖":"",issues.length?"请核对卡片顺序和用途":"",
-      draft.ordering.length?"请核对前序关系":"",pending?"待补 "+pending+" 项实验参数":""].filter(Boolean).join(" · ");
+      orderReview() ? ({fail:"步骤顺序有误",unknown:"先后关系依据不足"}[orderReview().verdict]||"") :
+        draft.ordering.length?"请核对前序关系":"",pending?"待补 "+pending+" 项实验参数":""].filter(Boolean).join(" · ");
     const stale=latestConditionalInputText!==$("intent-input").value.trim();
     const status={label:stale?"意图已变更，仍展示文档草案":message||"文档草案 · 未执行",tone:"warn"};
     lastAnalysis={matched:true,message:status.label,factors:["来源：流程文档 "+draft.name+" · "+draft.version,
@@ -146,12 +150,28 @@ const DocumentDraft = (() => {
     const fields=Object.entries(draft.parameters).filter(([,v])=>v.editable);
     const open=panel.querySelector("details")?.open;
     panel.hidden=!fields.length;
-    panel.innerHTML=!fields.length?"":`<details class="doc-fields" ${open?"open":""}><summary>本次实验参数 · ${draft.clarifications.length?"待补 "+draft.clarifications.length+" 项":"已填写，可修改"}</summary>
+    const defaults=fields.some(([,v])=>v.reference>0);
+    const status=draft.clarifications.length?"待补 "+draft.clarifications.length+" 项":
+      fields.some(([,v])=>v.value==null)?"可选用文档参考值":"已填写，可修改";
+    panel.innerHTML=!fields.length?"":`<details class="doc-fields" ${open?"open":""}><summary>本次实验参数 · ${status}</summary>
       ${fields.map(([key,v])=>`<label>${esc(v.step_id)} · ${esc(v.label)}
-        <input type="number" step="any" min="0" data-doc-key="${esc(key)}" value="${esc(pending.get(key)??v.value??"")}"> ${esc(v.unit)}</label>`).join("")}
+        <input type="number" step="any" min="0" data-doc-key="${esc(key)}" value="${esc(pending.get(key)??v.value??"")}"> ${esc(v.unit)}
+        ${v.reference>0?`（文档参考：约 ${esc(v.reference)} ${esc(v.unit)}）`:""}</label>`).join("")}
+      ${defaults?'<button type="button" class="button" data-doc-defaults>一键填入草案默认值</button>':"<span>文档未给出参考用量，请手动填写。</span>"}
       <button type="button" class="button primary">应用实验参数</button></details>`;
     for(const input of panel.querySelectorAll("[data-doc-key]")) input.oninput=()=>pending.set(input.dataset.docKey,input.value);
-    if(fields.length) panel.querySelector("button").onclick=submit;
+    if(fields.length) panel.querySelector("button.primary").onclick=submit;
+    if(defaults) panel.querySelector("[data-doc-defaults]").onclick=()=>{
+      let count=0;
+      for(const input of panel.querySelectorAll("[data-doc-key]")){
+        const value=draft.parameters[input.dataset.docKey].reference;
+        if(input.value || input.validity.badInput || !(value>0)) continue;
+        input.value=String(value);
+        pending.set(input.dataset.docKey,input.value);
+        count++;
+      }
+      showToast(count?`已填入 ${count} 项文档参考值，请核对后点击应用实验参数。`:"没有可填入的空白默认项，已填写内容保持不变。");
+    };
   }
   function submit(){
     if(latestConditionalInputText!==$("intent-input").value.trim()) return showToast("意图已修改，请先还原文档任务或重新编排。");
@@ -168,7 +188,7 @@ const DocumentDraft = (() => {
       field.value=value;
     }
     pending.clear();
-    draft.clarifications=Object.entries(draft.parameters).filter(([,v])=>v.editable && v.value==null)
+    draft.clarifications=Object.entries(draft.parameters).filter(([,v])=>v.editable && v.value==null && v.reference==null)
       .map(([field,v])=>({field,label:v.label,kind:"parameter"}));
     for(const step of workflow) for(const [key,b] of Object.entries(step.inputBindings||{}))
       if(b.parameter_ref) step.params[key]=draft.parameters[b.parameter_ref].value;
@@ -197,30 +217,37 @@ const DocumentDraft = (() => {
       container.innerHTML='<p class="doc-warning">可视化审查未完成。下方保留已匹配卡片，可重新应用文档或明确选择本地整理。</p>';
       return;
     }
-    const html=[...groups.values()].map(p=>{
-      const params=Object.entries(draft.parameters).filter(([,f])=>groupByStep.get(f.phase_id)===p.id && f.editable);
-      const warn=params.some(([,f])=>f.value==null);
-      const lines=p.steps.map(step=>{
-        const text=views.get(step.id)?.subtitle||step.subtitle||step.label;
-        const values=params.filter(([,f])=>f.phase_id===step.id).map(([key,f])=>f.value==null?
-          `<button type="button" class="doc-jump" data-key="${esc(key)}">待填写：${esc(f.label)}（点击填写）</button>`:
-          `<span>　${esc(f.label)}：${esc(f.value)} ${esc(f.unit)}</span>`).join("");
-        return `<li>${esc(text)}${values}</li>`;
-      });
-      return `<article class="doc-node ${warn?"doc-attention":""}" data-doc-phase="${esc(p.id)}">
-        <button type="button" class="doc-locate"><strong>${esc(p.id)}　${esc(p.label)}</strong></button>
-        <ol class="doc-substeps">${lines.join("")}</ol>
-        </article>`;
-    });
-    container.innerHTML=html.join('<div class="doc-arrow" aria-hidden="true">↓</div>');
+    container.innerHTML=graph(draft,views,true);
     for(const el of container.querySelectorAll(".doc-node")) el.onclick=e=>{
       if(!e.target.closest(".doc-jump")) select(el.dataset.docPhase,true);
     };
     for(const el of container.querySelectorAll(".doc-jump")) el.onclick=()=>focusField(el.dataset.key);
   }
+  function graph(plan,views=new Map(),interactive=false){
+    const sections=new Map(), owners=new Map();
+    groupSteps(plan.phases,sections,owners);
+    const html=[...sections.values()].map(p=>{
+      const params=Object.entries(plan.parameters).filter(([,f])=>owners.get(f.phase_id)===p.id && f.editable && (f.reference==null || f.value!=null));
+      const warn=params.some(([,f])=>f.value==null);
+      const lines=p.steps.map(step=>{
+        const text=views.get(step.id)?.subtitle||step.subtitle||step.label;
+        const values=params.filter(([,f])=>f.phase_id===step.id).map(([key,f])=>f.value==null?
+          (interactive ? `<button type="button" class="doc-jump" data-key="${esc(key)}">待填写：${esc(f.label)}（点击填写）</button>` :
+            `<span class="doc-jump">待填写：${esc(f.label)}</span>`):
+          `<span>　${esc(f.label)}：${esc(f.value)} ${esc(f.unit)}</span>`).join("");
+        return `<li>${esc(text)}${values}</li>`;
+      });
+      const heading=`<strong>${esc(p.id)}　${esc(p.label)}</strong>`;
+      return `<article class="doc-node ${warn?"doc-attention":""}" ${plan===draft ? `data-doc-phase="${esc(p.id)}"` : ""}>
+        ${plan===draft ? `<button type="button" class="doc-locate">${heading}</button>` : heading}
+        <ol class="doc-substeps">${lines.join("")}</ol>
+        </article>`;
+    });
+    return html.join('<div class="doc-arrow" aria-hidden="true">↓</div>');
+  }
   function cards(v){
     const panel=$("semantic-flow");
-    const notices=[draft.matching_notice,...draft.ordering].filter(Boolean);
+    const notices=[draft.matching_notice,...(orderReview()?[]:draft.ordering)].filter(Boolean);
     const roles={capability:"能力检查",ordering:"时序检查",visualization:"流程图"};
     for(const [key,agent] of Object.entries(draft.agents||{})){
       if(agent.error) notices.push(roles[key]+"："+agent.error);
@@ -288,12 +315,15 @@ const DocumentDraft = (() => {
     }
   }
   function summary(step){
-    if(step.documentSource?.reference_note) return step.documentSource.reference_note;
+    if(step.documentSource?.reference_note){
+      const field=Object.values(draft.parameters).find(f=>f.node_id===step.id && f.editable);
+      return field?.value!=null ? field.label+"："+field.value+field.unit : step.documentSource.reference_note;
+    }
     return Object.entries(step.inputBindings||{}).map(([key,b])=>{
       const f=draft.parameters[b.parameter_ref];
       if(f) return f.label+"："+(f.value==null?"待填写":f.value+f.unit);
       return formatParameterSummary({[key]:b.value});
     }).join(" · ");
   }
-  return {beforeApply,apply,project,place,changed,validate,fields,submit,renderTrace,cards,summary,owns:plan=>plan===draft};
+  return {beforeApply,apply,project,place,changed,validate,fields,submit,renderTrace,cards,summary,graph,focusField,owns:plan=>plan===draft};
 })();

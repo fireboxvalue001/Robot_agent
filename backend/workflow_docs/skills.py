@@ -11,7 +11,7 @@ from .structure import annotate, normalize, MISSING
 from .research import research
 from .files import equipment_function
 from .wording import presentation, reading
-from .layout import FIELD, FIELDS, NUMBERED, assign_field, make_row, phase, table_rows
+from .layout import FIELD, FIELDS, NUMBERED, assign_field, embedded_rows, make_row, phase, phase_heading, table_rows
 
 VERBS = {
     '制备':'','进行检测':'','调整至':'','绘制标准曲线':'根据标准点数据拟合回归方程',
@@ -93,12 +93,17 @@ def raw_lines(blocks):
 def phases_from(blocks, questions, notices):
     phases, equipment, materials = [], [], []
     blocks={k:t.lstrip('# ').strip() for k,t in blocks.items()}
-    explicit = any(re.match(r'^P\d+[\s：:]+\S', t) for t in blocks.values())
+    embedded = dict(embedded_rows(blocks))
+    explicit = bool(embedded) or any(phase_heading(t) for t in blocks.values())
     rows = dict(table_rows(blocks))
     numbered = not explicit and any(NUMBERED.match(t) for t in blocks.values())
     current, section = None, ''
     for ref, t in (blocks.items() if explicit or numbered or rows else raw_lines(blocks)):
         t = t.lstrip('# ').strip()
+        if ref in embedded:
+            current=embedded[ref]
+            phases.append(current)
+            continue
         if ref in rows:
             if rows[ref]:
                 current=make_row(rows[ref],ref,len(phases)+1)
@@ -113,7 +118,7 @@ def phases_from(blocks, questions, notices):
         if ref.endswith('补充说明') or not explicit and t.startswith(('注：','注意：')):
             notices.append(['补充说明' if ref.endswith('补充说明') else '方法说明',t,ref])
             continue
-        heading = re.match(r'^(?:[1-4]\s+)?(设备、器具与物料|流程步骤|方法确认与职责分工|待明确内容|整理依据|来源依据)', t)
+        heading = re.match(r'^(?:\d+\s*)?(设备、器具与物料|流程步骤|方法确认与职责分工|待明确内容|整理依据|来源依据(?![:：])|资料索引)', t)
         if heading:
             section = heading[1]
             current = None
@@ -124,6 +129,9 @@ def phases_from(blocks, questions, notices):
             continue
         if t.startswith(('物料：','材料：','试剂：')):
             materials.append(t)
+            continue
+        if t.startswith(('适用范围：','适用范围:')):
+            notices.append(['适用范围', t, ref])
             continue
         if t.startswith('需核对：'):
             notices.append(['资料完整性', t, ref])
@@ -137,7 +145,7 @@ def phases_from(blocks, questions, notices):
                 else:
                     questions.append(['方法说明', t, '由方法负责人核对'])
             continue
-        if section in ('整理依据','来源依据') or t.startswith(('用途：','使用说明：','总体顺序：')):
+        if section in ('整理依据','来源依据','资料索引') or t.startswith(('用途：','使用说明：','总体顺序：')):
             continue
         field=FIELD.match(t)
         if field and FIELDS[field[1].lower()]=='title' and field[2]:
@@ -147,7 +155,7 @@ def phases_from(blocks, questions, notices):
         if field and current:
             assign_field(current,FIELDS[field[1].lower()],field[2],ref)
             continue
-        m = re.match(r'^(P\d+)[\s：:]+(.+)', t)
+        m = phase_heading(t)
         marker=NUMBERED.match(t)
         if not explicit and not marker and not field and (t in ('无具体操作','无操作','无','暂无')
                 or re.fullmatch(r'.{1,45}(?:流程|步骤|检测方法|作业指导书|操作规程|流程说明)',t)):
@@ -156,7 +164,7 @@ def phases_from(blocks, questions, notices):
         if m or not explicit and (marker or sentence):
             if marker:
                 t=t[marker.end():].strip()
-            pid, title = m.groups() if m else (f'P{len(phases)+1:02d}', re.split('[，。；]',re.sub(r'（[^）]*）|\([^)]*\)','',t))[0] or t)
+            pid, title = m if m else (f'P{len(phases)+1:02d}', re.split('[，。；]',re.sub(r'（[^）]*）|\([^)]*\)','',t))[0] or t)
             current = phase(pid,title,ref,not m)
             phases.append(current)
             if m:
@@ -172,8 +180,12 @@ def phases_from(blocks, questions, notices):
     for p in phases:
         if not p['instructions'] and (p.get('inputs') or p['output'] or p.get('conditions')):
             assign_field(p,'action',p['title'],p['source'])
-    if not phases or len(phases) > 100 or len({p['id'] for p in phases}) != len(phases):
-        raise ValueError('未找到操作、阶段超过100或多份资料阶段编号冲突，请核对资料')
+    if not phases:
+        raise ValueError('未找到流程步骤，请核对阶段标题和操作内容')
+    if len(phases) > 100:
+        raise ValueError(f'识别到 {len(phases)} 个大阶段，超过 100 个阶段，请分段导入')
+    if len({p['id'] for p in phases}) != len(phases):
+        raise ValueError('流程阶段编号重复，请核对各份资料中的步骤编号')
     body='\n'.join(s['text'] for p in phases for s in p['instructions'])
     # A stage's tools field can include materials, instructions and cross-references.
     # Only infer an inventory when no explicit equipment table was supplied.

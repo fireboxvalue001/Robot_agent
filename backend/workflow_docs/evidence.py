@@ -76,6 +76,20 @@ def link_drying_equipment(phases, by_step):
                     row.update(target='drying_oven.meta.start',evidence=evidence,purpose='按原文干燥或复烘')
 
 
+def supplement_optics(rows,base,negated):
+    """A blank specified as a measurement condition precedes that reading."""
+    text = base['context']
+    measurement = re.search(r'分光光度计(检测)(?!时|波长|条件|方法)([^，。；]+)',text)
+    if not measurement or negated.search(text[:measurement.start()]):
+        return
+    pos = measurement.start(1)
+    if not any(r['verb'] in ('读取','测量','测定','检测','进行检测') for r in rows):
+        rows.append(dict(base,id=base['step_id']+':optical',verb='进行检测',kind='动作',position=pos))
+    if (re.search(r'(?:检测|测量|测定)时使用[^，。；]{0,20}空白(?:对照|参比)',text[pos:])
+            and not any(r['verb'] in ('使用空白对照','设置空白参比') for r in rows)):
+        rows.append(dict(base,id=base['step_id']+':blank',verb='使用空白对照',kind='动作',position=pos-1))
+
+
 def handling(row, previous):
     text,verb=row['context'],row['verb']
     if verb=='记录' and re.search('加入量|抽提时间|总量|循环次数|加热设定',text):
@@ -97,9 +111,14 @@ def handling(row, previous):
     elif verb=='漂洗' and (VESSEL.search(row['tools']+text) or
                          ('清洗' in previous and VESSEL.search(previous) and re.fullmatch(r'(?:充分)?漂洗[、，。]?.*',text))):
         row.update(target='robot.meta.rinse_vessel',purpose='按原文执行漂洗，与前一次清洗分开')
-    elif verb in ('放入','转入','置于','放回','放置','取出'):
+    elif verb in ('放入','转入','置于','放回','放置','取出','移至','放到'):
         before=text[:row['offset']]
         after=text[row['offset']+len(verb):]
+        if (verb!='取出' and re.search(r'(?:样品|试样|样本|样品瓶|试管|烧杯|烧瓶)$',before)
+                and re.match(r'\s*(?:\d+(?:\.\d+)?\s*(?:℃|°C)\s*)?水浴',after)
+                and not re.search('液体|溶液|粉末|倒入',before)):
+            row.update(target='robot.meta.transfer_object',purpose='将指定对象转移到水浴位置')
+            return
         if (verb!='取出' and re.match(r'(?:到|在)?(?:已恒重的?|洁净的?|干燥的?)?(?:称量瓶|烧杯|试管|样品瓶|坩埚)',after)
                 and not re.search('溶液|粉末|液体|提取液',before)):
             if re.search(r'(?:皮样|皮块|皮革(?:样品|试样|样块|碎片)?)$',before):
@@ -187,6 +206,23 @@ def interpret(flow, rows, excluded_optics, negated):
             if row['kind'] in ('非操作内容','数据记录','流程控制'):
                 continue
             handling(row,preceding[row['step_id']])
+            if verb=='待识别操作' and text.startswith('取用'):
+                row.update(display_verb=text.split('，')[0],method_gap='请说明是搬运整份物料，还是从中量取一部分。')
+            if verb in ('制备','配制') and re.search(r'(?:制备|配制)空白(?:对照|液)',text):
+                row.update(display_verb='配制不含样品的对照液',method_gap='请明确不含样品的对照液如何配制。')
+            if verb=='计算' and re.search(r'未说明.*核验通过后.*计算',text):
+                row.update(display_verb='按另列的公式计算结果',method_gap='请核对公式的适用条件、变量含义和单位。')
+            if verb in ('搅拌','搅拌均匀'):
+                previous = preceding[row['step_id']]
+                if re.search('手动搅拌|手工搅拌|玻璃棒搅拌|机械搅拌|不用磁力|不使用磁力',text):
+                    row['method_gap']='指定的搅拌方式不能直接替换为磁力搅拌。'
+                elif '磁力' not in text+row['tools']:
+                    if re.fullmatch(r'(?:本步|下步|接下来)?(?:使用|采用|选用)磁力搅拌器[。；]?',previous):
+                        row.update(target='magnetic_stirrer.meta.start',evidence=previous)
+                    else:
+                        row['candidate_reason']='当前步骤未说明搅拌方式，不能直接选用磁力搅拌器。'
+                        if '搅拌使其均匀' in text:
+                            row['display_verb']='将样品搅拌均匀' if '样品' in text else '搅拌至均匀'
             if verb=='虹吸回' and re.search('抽提室|抽提瓶',text):
                 row.update(target='robot.meta.monitor_reflux',field='siphon_completed',kind='状态反馈',
                            display_verb='检查虹吸回流是否完成')

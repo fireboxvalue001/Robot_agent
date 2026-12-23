@@ -1,13 +1,16 @@
 """Project a saved document onto the editable C2 library, never an execution plan."""
+import hmac
 import json
+import secrets
 import math
 import re
 from collections import defaultdict
 
 from ..agent_harness.checks import prompt_context, validate_agent_output
-from ..agent_harness.contracts import AGENTS
+from ..agent_harness.contracts import AGENTS, MAX_DOCUMENT_STEPS
 from ..agent_harness.decisions import contracts, materialize, response_schema
 from ..agent_harness.document_review import check_document
+from ..agent_harness.document_order import conflicts, order_evidence
 from ..agent_harness.knowledge import runtime_rules, digest
 from ..agent_harness.models import gateway_config, generate
 from ..agent_harness.service import SYSTEM
@@ -43,11 +46,15 @@ def concise(text, fallback, limit=110):
 
 def bind_quantity(node, row, operation, fields):
     specification = FIELDS.get(operation['id'])
+    # A sample target belongs to the draft, never to the balance's measured output.
+    weighing = operation['id']=='robot.meta.read_balance_mass' and row['verb']=='称取'
+    if weighing:
+        specification = ('target_mass_g', '目标取样质量', 'g', True)
     if not specification or INTERNAL.search(row['context']):
         return
     key,label,unit,user = specification
     spec = operation['inputs']['properties'].get(key)
-    if not spec:
+    if not spec and not weighing:
         return
     text = row['context'].replace('°C','℃')
     if unit=='mL':
@@ -74,17 +81,20 @@ def bind_quantity(node, row, operation, fields):
         value = float(quantities[0])
         if not math.isfinite(value) or (value<=0 and unit!='℃'):
             return
-    elif not user or re.search(r'\d\s*(?:[μµu]L|mg|克|升|毫升|L\b|kg)|定容|刻度|至.+液位|直至|适量|过量|洗涤|冲洗|润洗',text,re.I):
+    elif not user or re.search(r'\d\s*(?:[μµu]L|mg|克|升|毫升|L\b|kg)|定容|刻度|至.+液位|直至|至[^。；]*高度|至半高|适量|过量|洗涤|冲洗|润洗',text,re.I):
+        return
+    if weighing and reference is None:
         return
     field = node['id']+':'+key
     fields[field] = dict(label=label, unit=unit, phase_id=node['phase_id'], step_id=row['step_id'],
                          node_id=node['id'], value=value, reference=reference,
-                         editable=value is None and reference is None,
+                         editable=user and value is None,
                          source='reference' if reference is not None else 'document' if value is not None else 'user',
                          binding_allowed=False)
     if reference is not None:
         node['reference_note']=label+'：约 '+str(reference).removesuffix('.0')+' '+unit+'（文档参考量）'
-        return
+        if not user or weighing:
+            return
     node['requires'].append(field)
     node['arguments'][key] = {'parameter_ref':field}
 
@@ -189,18 +199,80 @@ def presentation_steps(phases, rows):
     return views,target,last
 
 
+_REVIEW_KEY = secrets.token_bytes(32)
+
+
+def review_signature(plan):
+    # Freeze the actual C2 selection, including model-assisted choices. Only
+    # editable amounts can change between applying the document and review.
+    fields = {k:dict(f,value=None) if f['editable'] else f for k,f in plan['parameters'].items()}
+    data = dict(plan,parameters=fields)
+    raw = json.dumps(data,ensure_ascii=False,sort_keys=True,allow_nan=False)
+    # JSON round trips through the browser turn integral floats into integers.
+    normalized = json.loads(raw,parse_float=lambda s: int(float(s)) if float(s).is_integer() else float(s))
+    return hmac.digest(_REVIEW_KEY,digest(normalized).encode(),'sha256').hex()
+
+
+def review_snapshot(plan,scope):
+    snapshot = {k:plan[k] for k in ('source_type','name','version','source_digest','knowledge_sha256',
+                                    'parameters','ordering','order_evidence','execution_allowed')}
+    snapshot['scope'] = scope
+    snapshot['phases'] = [{k:p[k] for k in ('id','source_phase','source_title','label','subtitle','requires')}
+                          for p in plan['phases']]
+    snapshot['nodes'] = [{k:n[k] for k in ('id','kind','phase_id','label','operation_id','operation_version',
+                                          'requires','arguments','prerequisites') if k in n}
+                         for n in plan['nodes']]
+    snapshot['signature'] = review_signature(snapshot)
+    return snapshot
+
+
+def document_context(plan,library,scope):
+    if len(plan['phases']) > MAX_DOCUMENT_STEPS:
+        raise ValueError(f"当前文档有 {len(plan['phases'])} 个细分步骤，超过审查上限 {MAX_DOCUMENT_STEPS}，请分段导入。")
+    scenario = dict(name=plan['name'],nodes=plan['nodes'],parameters=plan['parameters'],
+                    phases=[dict(id=p['id'],label=p['label'],diagram={'subtitle':p['subtitle']})
+                            for p in plan['phases']])
+    knowledge = runtime_rules(scenario_id=SCOPES.get(scope))
+    issues = conflicts(plan)
+    return dict(workflow=plan,task=plan['name'],scenario=scenario,library=library,knowledge=knowledge,
+                hard_checks=dict(passed=not issues,issues=issues,execution_allowed=False),decision_contracts={})
+
+
+def review_context(plan):
+    signature = plan.pop('signature',None)
+    if (not isinstance(signature,str) or not signature.isascii() or not isinstance(plan.get('parameters'),dict)
+            or not all(isinstance(f,dict) and 'editable' in f and 'value' in f for f in plan['parameters'].values())
+            or not hmac.compare_digest(signature,review_signature(plan))):
+        raise ValueError('文档草案已变化或服务已重启，请重新应用该文档后审查。')
+    plan['clarifications']=[]
+    for key,field in plan['parameters'].items():
+        if field['editable']:
+            value=field['value']
+            if value is None and field['reference'] is not None:
+                continue
+            if value is None:
+                plan['clarifications'].append(dict(kind='parameter',field=key,label=field['label']))
+            elif type(value) not in (int,float) or not 0 < value < math.inf:
+                raise ValueError('实验用量必须是正数。')
+    operations=active_operations()
+    used=set()
+    for node in plan['nodes']:
+        if node['kind']=='gap':
+            node['kind']='action'
+        elif node['kind']=='action':
+            op=operations.get(node['operation_id'])
+            if not op or op['version']!=node['operation_version']:
+                raise ValueError('能力库已变化，请重新应用文档后审查。')
+            used.add(op['id'])
+    return document_context(plan,{'meta_operations':[operations[k] for k in sorted(used)]},plan['scope'])
+
+
 def model_review(plan, library, profile, scope):
     """Same restricted role contracts as registered plans, with document-owned view options."""
     gateway = gateway_config()
     if profile not in gateway.profiles:
         raise ValueError('请选择可用的模型配置或本地整理')
-    scenario = dict(name=plan['name'],nodes=plan['nodes'],parameters=plan['parameters'],
-                    phases=[dict(id=p['id'],label=p['label'],diagram={'subtitle':p['subtitle']})
-                            for p in plan['phases']])
-    knowledge = runtime_rules(scenario_id=SCOPES.get(scope))
-    context = dict(workflow=plan,task=plan['name'],scenario=scenario,library=library,knowledge=knowledge,
-                   hard_checks={'issues':[dict(code='WORKFLOW_CONTRACT')] if plan['ordering'] else []},
-                   decision_contracts={})
+    context = document_context(plan,library,scope)
     stages = {}
     for role in AGENTS:
         failure = '审查输入不符合要求'
@@ -209,9 +281,6 @@ def model_review(plan, library, profile, scope):
             context['decision_contracts'][role] = contract
             packet = dict(prompt_context(context,role,stages),decision_contract=contract,
                           response_schema=response_schema(contract))
-            if role=='ordering':
-                packet['dependencies'] = {p['id']:p['requires'] for p in plan['phases']}
-                packet['order_issues'] = plan['ordering']
             content = json.dumps(packet,ensure_ascii=False)
             if len(content.encode())>650000:
                 raise ValueError('审查内容过长')
@@ -256,6 +325,10 @@ def compose(flow, order, profile=''):
                     context=row['context'],requirement_id=row['id'],rule_ids=row.get('rule_ids',[]),
                     prerequisites=step.get('requires',[]),feedback=row.get('feedback'),
                     prerequisite=row.get('prerequisite'),required_signal=row.get('required_signal'))
+        if row.get('resolution')=='internal':
+            nodes.append(dict(base,id=row['id'],kind='guard',label=row.get('display_verb',row['verb']),
+                              prerequisite=dict(owner='method',confirmed=False,text=row['reason'])))
+            continue
         if row['kind'] in ('流程控制','非操作内容','数据记录'):
             nodes.append(dict(base,id=row['id'],kind='guard' if row['kind']=='流程控制' else 'note',
                               label=row['prerequisite']['text'] if row.get('prerequisite') else row['verb'],
@@ -283,9 +356,12 @@ def compose(flow, order, profile=''):
     plan = dict(source_type='workflow_document',name=flow['name'],version=flow['version'],
                 source_digest=digest(flow),knowledge_sha256=mapping['knowledge_sha256'],profile=profile,
                 phases=phases,nodes=nodes,parameters=fields,ordering=issues,questions=flow['questions'],
-                source_steps=instructions,integrity=result['integrity'],
+                order_evidence=order_evidence(result['phases']),
+                source_steps=instructions,integrity=result['integrity'],internal_reviews=result['internal_reviews'],
                 capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False,
-                clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items() if v['editable']])
+                clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items()
+                                if v['editable'] and v['reference'] is None])
+    plan['review_snapshot']=review_snapshot(plan,mapping['scenario'])
     if profile:
         used = {n['operation_id'] for n in nodes if n.get('operation_id')}
         library = {'meta_operations':[operations[k] for k in sorted(used)]}

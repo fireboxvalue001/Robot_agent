@@ -10,15 +10,20 @@ def check_document(flow, order, mapping, issues, profile=''):
     rank = {key:i for i,key in enumerate(order)}
     nodes = sorted(mapping['calls'],key=lambda a:rank[a['phase_id']])
     requirements = sorted(mapping['requirements'],key=lambda a:rank[a['phase']])
-    gaps = [a for a in requirements if a['status'] in ('能力缺失','需要确认')]
+    unresolved = [a for a in requirements if a['status'] in ('能力缺失','需要确认')]
+    gaps = [a for a in unresolved if a['status']=='能力缺失']
+    internal = [dict(requirement_id=a['id'],step_id=a['step_id'],context=a['context'],
+                     reason=a.get('method_gap') or a['reason'],candidates=a['candidates'],
+                     execution_blocked=True) for a in requirements
+                if a.get('resolution')=='internal' or a.get('method_gap')]
     report = capability_report({'workflow':{'nodes':nodes},'library':{'meta_operations':[
         dict(id=k,name=v,status='registered') for k,v in mapping['catalog'].items()]}})
     for gap in gaps:
         report['missing_operations'].append(dict(operation_id=None,name=gap['verb'],reason=gap['reason'],
             step_ids=[gap['step_id']],call_labels=[gap['context']],requirement_id=gap['id']))
-    if any(a['status']=='能力缺失' for a in gaps):
+    if gaps:
         report['verdict']='fail'
-    elif report['verdict']!='fail' and (not nodes or gaps):
+    elif report['verdict']!='fail' and (not nodes or internal):
         report['verdict']='unknown'
     phases = [lookup[k] for k in order]
     candidates = {p['id']:{'title':p['title'],'requires':p['requires'],
@@ -50,8 +55,9 @@ def check_document(flow, order, mapping, issues, profile=''):
                 raise ValueError
         except (ValueError,TypeError):
             raise ValueError('草案审查输出不符合选项约束，未应用') from None
-    unclassified=[a['step_id'] for a in gaps if a['kind']=='待识别']
+    unclassified=[a['step_id'] for a in unresolved if a['kind']=='待识别']
     return dict(capability=report,choices=choices,usage=usage,unclassified=unclassified,
                 ordering=issues,integrity=audit(requirements,nodes,flow),execution_allowed=False,phases=phases,
                 mapping={**mapping,'calls':nodes,'requirements':requirements},
-                unconfirmed=[a['id'] for a in gaps])
+                internal_reviews=internal,capability_gaps=[a['id'] for a in gaps],
+                unconfirmed=[a['id'] for a in unresolved])

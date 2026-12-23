@@ -31,6 +31,110 @@ class DocumentTests(unittest.TestCase):
         order = [p['id'] for p in flow['phases']]
         return api.compose_document(flow['name'],flow['version'],api.DocumentPlan(order=order,profile=profile))
 
+    def match_text(self, text):
+        blocks={f'S1-段落{i}':line for i,line in enumerate(text.splitlines(),1)}
+        flow=api.analyze('其他检测','V101',blocks,[])
+        return api.match_document(flow)
+
+    def test_instrument_nouns_and_prior_results_are_not_actions(self):
+        result=self.match_text('使用称量设备称量并记录所取样品的重量。')
+        self.assertEqual([c['operation_id'] for c in result['calls']],['robot.meta.read_balance_mass'])
+        self.assertEqual([r['status'] for r in result['requirements']],['直接匹配','数据记录'])
+        result=self.match_text('仅当【浓度已读取并记录】时：加入5 mL水。')
+        self.assertEqual([c['operation_id'] for c in result['calls']],['liquid_dispenser.meta.dispense'])
+        self.assertIn('流程控制',[r['kind'] for r in result['requirements']])
+        self.assertIn('固定',[r['verb'] for r in self.match_text('固定试管。')['requirements']])
+
+    def test_explicit_transfer_and_repeated_stirring(self):
+        result=self.match_text('将试管放入60℃水浴。')
+        self.assertEqual([c['operation_id'] for c in result['calls']],['robot.meta.transfer_object'])
+        result=self.match_text('用磁力搅拌器搅拌5分钟，再搅拌10分钟。')
+        self.assertEqual([c['operation_id'] for c in result['calls']],['magnetic_stirrer.meta.start']*2)
+
+    def test_optical_blank_precedes_series_and_metric_requires_evidence(self):
+        text='P01 对照液测量\n操作：用分光光度计检测系列标准液，检测时使用溶剂空白对照；'
+        result=self.match_text(text+'\nP02 拟合\n前序步骤：P01。\n操作：以吸光度为纵坐标、浓度为横坐标绘制标准曲线。')
+        self.assertEqual([c['operation_id'].split('.')[-1] for c in result['calls']],
+                         ['set_blank','read_absorbance','fit_standard_curve'])
+        self.assertNotIn('uv_spectrophotometer.meta.read_absorbance',
+                         [c['operation_id'] for c in self.match_text(text)['calls']])
+
+    def test_method_uncertainty_is_not_a_capability_or_a_user_field(self):
+        flow=self.create('将样品搅拌均匀。\n用溶剂制备空白对照。\n加入水。')
+        plan=self.plan(flow)
+        self.assertFalse(plan['capability']['missing_operations'])
+        self.assertEqual(plan['capability']['verdict'],'unknown')
+        self.assertFalse(any(n['kind']=='gap' for n in plan['nodes']))
+        self.assertTrue(all(r['execution_blocked'] for r in plan['internal_reviews']))
+        self.assertEqual(len(plan['internal_reviews']),2)
+        self.assertFalse(plan['execution_allowed'] or plan['physical_ready'])
+        self.assertEqual([c['label'] for c in plan['clarifications']],['加液量'])
+        with self.assertRaises(HTTPException):
+            api.approve(flow['name'],flow['version'],api.Approval(action=plan['internal_reviews'][0]['requirement_id'],
+                device='generic',title='另建搅拌',inputs='样品',outcome='结果',approve=True))
+
+    def test_local_equipment_evidence_does_not_override_explicit_method(self):
+        result=self.match_text('使用磁力搅拌器。搅拌5分钟。')
+        self.assertEqual([c['operation_id'] for c in result['calls']],['magnetic_stirrer.meta.start'])
+        self.assertFalse(self.match_text('使用磁力搅拌器。改用玻璃棒搅拌。')['calls'])
+        self.assertFalse(self.match_text('使用磁力搅拌器。\n搅拌5分钟。')['calls'])
+
+    def test_reparse_archive_uses_original_inputs_and_keeps_old_steps(self):
+        name='独立样品处理'
+        files=[UploadFile(io.BytesIO(text.encode()),filename='资料.txt')
+               for text in ('加入20 mL水。','移取1 mL样品。')]
+        first=api.create(name,files,'',False,'观察至清澈透明。')
+        self.assertEqual(first['matching_version'],api.MATCH_VERSION)
+        self.assertEqual(first['parsing_version'],api.PARSING_VERSION)
+        legacy={k:v for k,v in first.items() if k not in ('document_count','matching_version','parsing_version')}
+        legacy['phases'][0]['title']='旧拆解标题'
+        path=api.output(name,'V001')/'workflow.json'
+        path.write_text(json.dumps(legacy),encoding='utf8')
+        order=[p['id'] for p in legacy['phases']]
+        matched=api.draft(name,'V001',order)
+        self.assertEqual(matched['phases'][0]['title'],'旧拆解标题')
+        self.assertEqual(api.versions(name),['V001'])
+        result=api.reparse(name,'V001',api.ReparseRequest())
+        flow=result['flow']
+        self.assertNotEqual(flow['phases'][0]['title'],'旧拆解标题')
+        self.assertEqual(flow['blocks'],first['blocks'])
+        self.assertEqual(flow['document_count'],2)
+        self.assertEqual(flow['reparsed_from'],'V001')
+        self.assertEqual(result['check']['mapping']['version'],'V002')
+        self.assertEqual(result['check']['mapping']['matching_version'],flow['matching_version'])
+        self.assertEqual(api.current(name,'V001'),legacy)
+        self.assertEqual(api.current(name,'V002'),flow)
+        self.assertTrue((api.output(name,'V002')/'workflow.docx').is_file())
+        api.remove_version(name,'V001')
+        self.assertEqual(api.reparse(name,'V002',api.ReparseRequest())['flow']['blocks'],first['blocks'])
+
+    def test_reparse_rejects_changed_or_missing_input_without_new_version(self):
+        name=self.create('加入20 mL水。')['name']
+        path=api.folder(name)/'用户输入'/'V001'/'1-材料.txt'
+        path.write_bytes(b'changed')
+        with self.assertRaises(HTTPException) as err:
+            api.reparse(name,'V001',api.ReparseRequest())
+        self.assertEqual(err.exception.status_code,409)
+        path.unlink()
+        with self.assertRaises(HTTPException) as err:
+            api.reparse(name,'V001',api.ReparseRequest())
+        self.assertEqual(err.exception.status_code,422)
+        self.assertEqual(api.versions(name),['V001'])
+
+    def test_reparse_partial_history_appends_after_highest_version(self):
+        name='样品处理'
+        root=api.folder(name)
+        for version in ('V002','V017'):
+            folder=root/'用户输入'/version
+            folder.mkdir(parents=True)
+            data='加入20 mL水。'.encode()
+            (folder/'1-材料.txt').write_bytes(data)
+            dest=api.output(name,version)
+            dest.mkdir(parents=True)
+            source=dict(name='材料.txt',sha256=api.hashlib.sha256(data).hexdigest())
+            (dest/'workflow.json').write_text(json.dumps(dict(sources=[source],blocks={})),encoding='utf8')
+        self.assertEqual(api.reparse(name,'V002',api.ReparseRequest())['flow']['version'],'V018')
+
     def test_document_to_editor(self):
         flow = self.create('水浴加热（70℃）至样品清澈透明。\n加入甲醇。\n加入甲醇。\n检查无法识别的装置。')
         plan = self.plan(flow)
@@ -139,8 +243,8 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(calls.count('gravimetric_doser.meta.dispense'),1)
         self.assertEqual(calls.count('robot.meta.insert_tip_or_stopper'),1)
         gaps=[n for n in plan['nodes'] if n['kind']=='gap']
-        self.assertEqual(len(gaps),1)
-        self.assertIn('检测',gaps[0]['label'])
+        self.assertFalse(gaps)
+        self.assertTrue(any('检测指标' in r['reason'] for r in plan['internal_reviews']))
         self.assertTrue(any(n['kind']=='guard' and '配制记录' in n['label'] for n in plan['nodes']))
         self.assertFalse(any('operation_id' in n for n in gaps))
 
@@ -230,6 +334,16 @@ class DocumentTests(unittest.TestCase):
         self.assertNotIn(50,[v['value'] for v in values])
         self.assertIn(20,[v['value'] for v in values])
         self.assertFalse(any('超时' in v['label'] for v in values))
+
+    def test_reference_targets_optional_and_level_is_not_a_volume(self):
+        plan=self.plan(self.create('称取约5 g样品。\n加入约50 mL甲醇。\n补加二氯甲烷，至抽提室高度约二分之一处。'))
+        self.assertFalse(plan['clarifications'])
+        targets=[f for f in plan['parameters'].values() if f['editable']]
+        self.assertEqual([f['reference'] for f in targets],[5,50])
+        self.assertTrue(all(f['value'] is None for f in targets))
+        for n in plan['nodes']:
+            if n.get('operation_id')=='robot.meta.read_balance_mass':
+                self.assertNotIn('target_mass_g',n['arguments'])
 
     def test_document_independent_agent_contracts(self):
         flow=self.create('加入甲醇。\n确认无泄漏。')
@@ -395,7 +509,7 @@ class DocumentTests(unittest.TestCase):
             api.draft(flow['name'],'V001',['P01'])
 
     def test_approval(self):
-        flow = self.create('观察样品是否有颜色变化。')
+        flow = self.create('确认无泄漏。')
         req = api.Approval(action='A1',device='generic',title='测试图像观察',inputs='图像',outcome='观察结果',approve=False)
         with self.assertRaises(HTTPException):
             api.approve(flow['name'],'V001',req)
@@ -675,6 +789,45 @@ class DocumentTests(unittest.TestCase):
         flow=self.create('1. 将成品送入检验台\n输入：成品\n输出：检验记录\n2. 复核\n输入：检验记录\n完成条件：复核员签字\n输出：放行单')
         self.assertEqual(flow['phases'][1]['requires'],['P01'])
         self.assertEqual(flow['phases'][1]['conditions'],['复核员签字'])
+
+    def test_trailing_phase_ids_in_paragraphs_and_multiline_table_cells(self):
+        steps = [
+            ['1 接收包裹（P03）','前序步骤：无','操作：扫描运单。','完成确认：条码清晰','产出：收货单','资料依据：资料一'],
+            ['2. 文件归档 (P08)','前序步骤：P03','输入：收货单','操作：存入档案柜。','产出：归档凭证']]
+        results=[]
+        for tabular in (False,True):
+            doc=Document()
+            doc.add_paragraph('2流程步骤')
+            if tabular:
+                table=doc.add_table(rows=1,cols=3)
+                for c,text in zip(table.rows[0].cells,['备注','详细步骤','补充要求']):
+                    c.text=text
+                for lines in steps:
+                    cells=table.add_row().cells
+                    cells[0].text='不要重复扫描'
+                    cells[1].text='\n'.join(lines)
+                    cells[2].text='复核要求另列'
+            else:
+                for lines in steps:
+                    for text in lines:
+                        doc.add_paragraph(text)
+            doc.add_paragraph('资料索引')
+            doc.add_paragraph('附录：其他内容')
+            stream=io.BytesIO()
+            doc.save(stream)
+            stream.seek(0)
+            flow=api.create('文件处理',[UploadFile(stream,filename='steps.docx')],'',False,'')
+            first,last=flow['phases']
+            self.assertEqual([first['id'],last['id']],['P03','P08'])
+            self.assertEqual([first['title'],last['title']],['接收包裹','文件归档'])
+            self.assertEqual(last['requires'],['P03'])
+            self.assertEqual(first['output'],'收货单')
+            self.assertIn('完成确认：条码清晰',first['notes'])
+            if tabular:
+                self.assertIn('备注：不要重复扫描',first['notes'])
+                self.assertIn('补充要求：复核要求另列',first['notes'])
+            results.append([s['text'].rstrip('。') for p in flow['phases'] for s in p['instructions']])
+        self.assertEqual(results,[['扫描运单','存入档案柜']]*2)
 
     def test_table_without_domain_dictionary(self):
         doc=Document()

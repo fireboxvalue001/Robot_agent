@@ -107,12 +107,21 @@
       button.className="remove-version";
       button.setAttribute("aria-label","永久删除 "+version);
     }
-    status.textContent=list.length?"选择版本查看归档草案":"没有已生成的文档";
+    status.textContent=list.length?"点击版本号沿用原步骤重新匹配；重新解析会读取原始附件并保存为新版本。":"没有已生成的文档";
     for(const version of list){
       const row=add(result,"div","");
       add(row,"button",version,async()=>{
         await show(await request("file?"+new URLSearchParams({name,version,kind:"json"})));
       });
+      add(row,"button","重新解析并匹配",async()=>{
+        const {profile,online,keyword}=form.elements;
+        const options={profile:profile.value,online:online.checked,keyword:keyword.value};
+        if(!confirm("重新解析「"+name+"」"+version+" 的原始附件和当时的补充说明？将生成新版本，原版本不变。\n"+
+          (options.profile?"使用所选模型："+options.profile:"本地整理")+(options.online?"，联网检索。":"，不联网检索。"))) return;
+        status.textContent="正在重新解析 "+version+" 的原始资料并匹配元操作…";
+        const {flow,check}=await request("reparse?"+new URLSearchParams({name,version}),options);
+        await show(flow,null,check);
+      }).setAttribute("aria-label","重新解析并匹配 "+version);
       const remove=add(row,"button","移除",async()=>{
         if(!confirm("移除「"+name+"」的 "+version+"？该版本的上传副本和生成文件将移入已移除目录，不影响原件和其他版本。")) return;
         await request("version?"+new URLSearchParams({name,version}),null,false,"DELETE");
@@ -141,7 +150,7 @@
       await show(await request("file?"+new URLSearchParams({name,version,kind:"json"})),id);
     });
   };
-  async function show(flow,focusId) {
+  async function show(flow,focusId,initialCheck) {
     result.replaceChildren();
     const {name,version}=flow;
     const query="?"+new URLSearchParams({name,version});
@@ -160,6 +169,9 @@
       document.getElementById("intent-input").scrollIntoView({block:"center"});
     }).id="apply-document-plan";
     status.textContent=name+" · "+version+" · "+(flow.model_checks.length?"模型辅助整理文档":"本地规则整理文档")+"，未授权执行";
+    if(flow.reparsed_from) status.textContent+=" · 由 "+flow.reparsed_from+" 重新解析生成";
+    const short=id=>id?.slice(0,10)||"未记录";
+    const versions=add(result,"p","");
     for(const kind of ["docx","json"]) add(result,"button",kind==="docx"?"下载 Word":"下载 JSON",async()=>{
       const link=document.createElement("a");
       link.href=URL.createObjectURL(await request("file"+query+"&kind="+kind,null,true));
@@ -193,19 +205,26 @@
       if(p.output) add(node,"p","预期产出："+p.output);
       p.notes?.forEach(t=>add(node,"p",t));
     };
-    if(flow.questions.length){
-      const questions=add(result,"details","");
-      add(questions,"summary","需要确认的问题（"+flow.questions.length+"）");
-      flow.questions.forEach(row=>add(questions,"p",row.join("：")));
-    }
     const actions=add(result,"section","");
+    const technical=add(result,"details","");
     actions.className="operation-review";
     function renderMapping(check){
       actions.replaceChildren();
+      versions.textContent="生成时：解析规则 "+short(flow.parsing_version)+" · 匹配规则 "+short(flow.matching_version)+
+        "　|　本次匹配规则 "+short(check.mapping.matching_version);
       const {requirements,catalog}=check.mapping;
-      const entries=requirements.filter(a=>!["非操作内容","流程控制","数据记录"].includes(a.kind));
+      technical.replaceChildren();
+      const records=check.internal_reviews||[];
+      technical.hidden=!records.length&&!flow.questions.length;
+      add(technical,"summary","技术记录 · 方法与原文依据");
+      for(const r of records){
+        add(technical,"p",r.step_id+" · "+r.reason);
+        add(technical,"p","原文："+r.context);
+      }
+      flow.questions.forEach(row=>add(technical,"p",row.join("：")));
+      const entries=requirements.filter(a=>a.operation_ids.length||a.status==="能力缺失");
       const pending=entries.filter(a=>!a.operation_ids.length).length;
-      const verdict={pass:"已覆盖",unknown:"需核对",fail:"有缺口"}[check.capability.verdict];
+      const verdict={pass:"已覆盖",unknown:"仅供草案预览",fail:"有能力缺口"}[check.capability.verdict];
       const heading=add(actions,"div","");
       heading.className="operation-heading";
       add(heading,"strong","元操作匹配与补充");
@@ -250,7 +269,7 @@
         add(row,"span",a.step_id);
         add(row,"strong",a.operation_summary||a.display_text||a.context);
         add(row,"span",matched||a.status).className=matched?"matched-operations":a.candidates.length?"candidate-operation":"pending-operations";
-        const label=matched?"查看依据":a.method_gap||a.sequence?"核对原文":a.candidates.length?"核对候选":"补充元操作";
+        const label=matched?"查看依据":a.sequence?"核对原文":"补充元操作";
         const toggle=add(row,"button",label);
         const item=add(list,"div","");
         item.className="operation-editor";
@@ -282,22 +301,8 @@
         }
         add(item,"p","未匹配原因："+a.reason);
         if(a.method_gap||a.sequence) continue;
-        if(a.candidates.length){
-          const candidates=add(add(item,"label","可复用的元操作"),"select","");
-          for(const id of a.candidates) candidates.add(new Option(catalog[id],id));
-          add(item,"button","确认复用",async()=>{
-            if(!confirm("确认「"+catalog[candidates.value]+"」能够满足该步骤的操作和反馈要求？仅用于当前版本。")) return;
-            await request("reuse"+query,{action:a.id,operation_id:candidates.value,approve:true});
-            await refresh("复用已确认");
-          });
-        }
         const box=add(item,"div","");
         box.className="operation-form";
-        if(a.candidates.length){
-          box.hidden=true;
-          const create=add(item,"button","候选不合适，补充元操作");
-          create.onclick=()=>{box.hidden=false;create.hidden=true;};
-        }
         const device=add(add(box,"label","所属设备"),"select","");
         for(const [id,title] of Object.entries(devices)) device.add(new Option(title,id));
         device.value="generic";
@@ -328,7 +333,7 @@
       view.replaceChildren();
       add(view,"h3","文档草案审查 · 不替换当前编排");
       add(view,"p",check.ordering.join("；")||(check.choices.ordering==="unknown"?"前序依据不足，需核对":"已声明的前序关系未发现倒置"));
-      add(view,"p",(profile?"模型辅助":"本地校验")+" · 匹配到 "+check.capability.total_calls+" 次元操作，"+check.unconfirmed.length+" 项待处理。仅供审查，不执行设备。");
+      add(view,"p",(profile?"模型辅助":"本地校验")+" · 匹配到 "+check.capability.total_calls+" 次元操作，"+check.capability_gaps.length+" 项能力缺失。仅供审查，不执行设备。");
       add(view,"p","点击“应用到实验流程编排”后使用此顺序，不修改已保存文档。");
       check.phases.forEach((p,i)=>{
         const stage=add(view,"article","");
@@ -367,6 +372,6 @@
       panel.scrollIntoView({block:"start"});
     });
     result.append(view);
-    renderMapping(await request("review"+query,order));
+    renderMapping(initialCheck || await request("review"+query,order));
   }
 })();

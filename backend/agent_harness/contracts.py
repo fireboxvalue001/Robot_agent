@@ -7,6 +7,8 @@ from ..planner.types import StrictModel
 
 Agent = Literal['capability', 'ordering', 'visualization']
 AGENTS = ('capability', 'ordering', 'visualization')
+# Document substeps are finer-grained than the source's top-level phases.
+MAX_DOCUMENT_STEPS = 500
 Verdict = Literal['pass', 'fail', 'unknown']
 
 
@@ -102,7 +104,7 @@ class AgentResponse(StrictModel):
     checks: list[Check] = Field(min_length=1, max_length=100)
     recommendations: list[str] = Field(default_factory=list, max_length=20)
     coverage: list[Coverage] = Field(default_factory=list, max_length=1000)
-    phases: list[PhaseView] = Field(default_factory=list, max_length=100)
+    phases: list[PhaseView] = Field(default_factory=list, max_length=MAX_DOCUMENT_STEPS)
     findings: list[Finding] = Field(default_factory=list, max_length=1000)
 
     @model_validator(mode='after')

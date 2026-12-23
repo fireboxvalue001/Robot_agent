@@ -97,6 +97,109 @@ class AgentHarnessTests(unittest.TestCase):
     def context(self, wf=None):
         return self.service.context(RunRequest(task='test', workflow=wf or self.request.workflow))
 
+    def test_document_harness_uses_applied_plan_and_current_amounts(self):
+        from backend.workflow_docs import router as docs
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            flow=docs.analyze('新文档','V001',{'S1-段1':'加入甲醇。确认无泄漏。'},[])
+            plan=docs.compose(flow,[p['id'] for p in flow['phases']])
+            snapshot=plan['review_snapshot']
+            request=RunRequest(task='文档测试',workflow=snapshot)
+            result=self.run_job(request)
+            self.assertEqual(result['status'],'completed',result['result'])
+            self.assertEqual(result['result']['stages']['capability']['output']['verdict'],'fail')
+            self.assertEqual(result['result']['stages']['ordering']['status'],'completed')
+            views=result['result']['stages']['visualization']['output']['phases']
+            self.assertTrue(views[0]['parameter_fields'])
+            self.assertNotIn('source_steps',snapshot)
+            key=views[0]['parameter_fields'][0]
+            snapshot['parameters'][key]['value']=12
+            self.assertFalse(self.context(snapshot)['workflow']['clarifications'])
+            self.assertFalse(plan['execution_allowed'])
+            snapshot['parameters'][key]['value']=-1
+            with self.assertRaises(ValueError):
+                self.context(snapshot)
+            snapshot['parameters'][key]['value']=None
+            snapshot['nodes'][0]['operation_id']='fabricated'
+            with self.assertRaises(ValueError):
+                self.context(snapshot)
+
+    def test_document_review_supports_many_substeps_without_truncation(self):
+        from backend.workflow_docs import router as docs
+        from backend.agent_harness.contracts import MAX_DOCUMENT_STEPS
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            for count in (111,MAX_DOCUMENT_STEPS,MAX_DOCUMENT_STEPS+1):
+                blocks={'title':'P01 分批加液','prior':'前序步骤：无'}
+                blocks.update({str(i):'操作：加入1 mL水。' for i in range(count)})
+                flow=docs.analyze('分批处理','V001',blocks,[])
+                plan=docs.compose(flow,['P01'])
+                self.assertEqual(len(plan['phases']),count)
+                request=RunRequest(task='验证完整性',workflow=plan['review_snapshot'])
+                if count>MAX_DOCUMENT_STEPS:
+                    with self.assertRaisesRegex(ValueError,'超过审查上限'):
+                        self.service.context(request)
+                    continue
+                result=self.run_job(request)
+                self.assertEqual(result['status'],'completed')
+                views=result['result']['stages']['visualization']['output']['phases']
+                self.assertEqual([v['phase_id'] for v in views],[p['id'] for p in plan['phases']])
+
+    def order_fixture(self):
+        from backend.workflow_docs import router as docs
+        return docs.analyze('通用流程','V001',{'S1-段1':'P01 准备材料','S1-段2':'操作：加入20 mL水。',
+                                           'S1-段3':'P02 处理材料','S1-段4':'操作：移取1 mL液体。'},[])
+
+    def test_document_inferred_order_is_bounded_and_not_a_hard_error(self):
+        from backend.workflow_docs import router as docs
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            flow=self.order_fixture()
+            plan=docs.compose(flow,['P01','P02'])
+            request=RunRequest(task='检查先后顺序',workflow=plan['review_snapshot'])
+            result=self.run_job(request)['result']
+            self.assertEqual(result['conclusion'],'unknown')
+            stage=result['stages']['ordering']['output']
+            self.assertEqual(stage['verdict'],'unknown')
+            self.assertIn('P02',stage['findings'][-1]['description'])
+            context=self.context(plan['review_snapshot'])
+            contract=context['decision_contracts']['ordering']
+            raw=decision_for([{},dict(content=json.dumps(dict(decision_contract=contract)))])
+            choices={d['question_id']:d for d in raw['decisions']}
+            choices['prior:P01'].update(choice_id='independent')
+            choices['prior:P02'].update(choice_id='depends',issue_ids=['P01'])
+            output=materialize(raw,contract,'ordering',context)
+            validate_agent_output('ordering',output,context)
+            self.assertEqual(output.verdict,'pass')
+            self.assertIn('P02 需要先完成 P01',output.summary)
+            choices['prior:P01'].update(choice_id='depends',issue_ids=['P02'])
+            self.assertEqual(materialize(raw,contract,'ordering',context).verdict,'unknown')
+            for refs in ([],['P01'],['P99'],['P02','P02']):
+                choices['prior:P01']['issue_ids']=refs
+                with self.assertRaises(ValueError):
+                    materialize(raw,contract,'ordering',context)
+            self.assertFalse(plan['execution_allowed'])
+
+    def test_document_identical_product_and_explicit_order_conflict(self):
+        from backend.workflow_docs import router as docs
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            flow=self.order_fixture()
+            first,second=flow['phases']
+            first.update(output='待处理混合液',dependency_source='document',prior_note='无必要前序')
+            second.update(inputs=['待处理混合液'])
+            for declared in (False,True):
+                if declared:
+                    second.update(requires=['P01'],dependency_source='document',prior_note='P01')
+                for order,expected in [(['P01','P02'],'pass'),(['P02','P01'],'fail')]:
+                    plan=docs.compose(flow,order)
+                    result=self.run_job(RunRequest(task='检查顺序',workflow=plan['review_snapshot']))['result']
+                    stage=result['stages']['ordering']['output']
+                    self.assertEqual(stage['verdict'],expected)
+                    self.assertEqual(result['conclusion'],expected)
+                    if expected=='fail':
+                        item=stage['findings'][0]
+                        self.assertEqual(item['title'],'P01 应在 P02 之前')
+                        self.assertTrue(item['step_ids'])
+                        if not declared:
+                            self.assertIn('待处理混合液',item['description'])
+
     def valid_output(self, role, context=None):
         c = context or self.context()
         return response_for([{'content': '职责：' + role}, {'content': json.dumps(prompt_context(c, role, {}))}])
@@ -324,6 +427,15 @@ class AgentHarnessTests(unittest.TestCase):
         self.assertIn(action['id'], item['step_ids'])
         self.assertIn('没有对应操作', item['reason'])
         self.assertEqual(record['result']['stages']['capability']['output']['verdict'], 'fail')
+
+    def test_capability_report_preserves_more_than_twenty_missing_actions(self):
+        wf = copy.deepcopy(self.base)
+        action = next(n for n in wf['nodes'] if n.get('operation_id'))
+        wf['nodes'].extend(dict(action, id=f'gap{i}', operation_id=f'missing.{i}') for i in range(32))
+        stage = self.run_job(RunRequest(task='test', workflow=wf))['result']['stages']['capability']
+        self.assertEqual(stage['status'], 'completed')
+        self.assertEqual(stage['output']['verdict'], 'fail')
+        self.assertEqual(len(stage['output']['findings']), 32)
 
     def test_internal_report_failure_is_not_retried_as_bad_model_output(self):
         from backend.agent_harness import service as module

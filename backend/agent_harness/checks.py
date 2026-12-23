@@ -182,6 +182,12 @@ def prompt_context(context, role, earlier):
                   'pending_requirements', 'readiness', 'execution_allowed', 'task_scope') if k in workflow}
     projection['nodes'] = [{k: v for k, v in n.items() if k in node_fields} for n in workflow['nodes']]
     projection['phases'] = [{'id': p['id'], 'label': p['label']} for p in workflow['phases']]
+    if role=='ordering' and workflow.get('source_type')=='workflow_document':
+        projection['dependencies']={p['id']:p['requires'] for p in workflow['phases']}
+        projection['order_evidence']=workflow['order_evidence']
+        projection['phase_steps']=[dict(phase=p['source_phase'],step=p['id'],action=p['subtitle'])
+                                   for p in workflow['phases']]
+        projection['order_issues']=[i['message'] for i in context['hard_checks']['issues']]
     if role == 'capability':
         projection['nodes'] = [{k: n[k] for k in ('id', 'phase_id', 'kind', 'label', 'operation_id') if k in n}
                                for n in workflow['nodes'] if n.get('operation_id') or n['kind'] == 'action']

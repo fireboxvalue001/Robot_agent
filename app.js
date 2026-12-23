@@ -2619,12 +2619,17 @@ function showToast(message) {
 }
 
 window.getAgentHarnessInput = () => {
-  if (isDocumentPlan()) throw new Error("文档审查请在导入实验文档中选择模型并应用该版本。此入口只对比已登记的场景。");
-  if (!latestConditionalWorkflow || !latestReasoningTrace) throw new Error("请先生成已登记场景的条件流程。");
+  if (!latestConditionalWorkflow || !latestReasoningTrace) throw new Error("请先生成流程或应用实验文档。");
   if (localPlanningInProgress) throw new Error("正在生成流程，请等待本次编排完成后再审查。");
-  if (conditionalEditorDirty) throw new Error("卡片已修改，请先重新生成完整条件流程；不会将旧图当作当前卡片提交。");
+  if (conditionalEditorDirty) throw new Error(isDocumentPlan() ? "卡片已修改，请重新应用文档后审查，避免提交旧流程。" : "卡片已修改，请先重新生成完整条件流程；不会将旧图当作当前卡片提交。");
   if (latestConditionalInputText !== $("intent-input").value.trim()) throw new Error("输入已修改，请先重新编排后再审查；尚未填完的实验参数不影响审查。");
-  return JSON.parse(JSON.stringify({task: $("intent-input").value.trim(), workflow: latestConditionalWorkflow}));
+  const plan = latestConditionalWorkflow;
+  if (isDocumentPlan()) {
+    if (!plan.review_snapshot) throw new Error("请重新应用文档以获取审查快照。");
+    return JSON.parse(JSON.stringify({task:latestConditionalInputText,
+      workflow:{...plan.review_snapshot,parameters:plan.parameters}}));
+  }
+  return JSON.parse(JSON.stringify({task: $("intent-input").value.trim(), workflow: plan}));
 };
 
 window.getOfflineEvaluationInput = () => {

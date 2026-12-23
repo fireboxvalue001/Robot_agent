@@ -18,11 +18,15 @@ from ..agent_harness.models import gateway_config
 from .files import read_blocks, word
 from .skills import ROOT, analyze, inventory, review
 from .research import provider_name
-from .matching import bind, match_document
+from .matching import MATCH_VERSION, bind, match_document
 from .compose import compose
 from .wording import operation_summary
 
 router = APIRouter(prefix='/api/workflow-documents', dependencies=[Depends(registry.admin)])
+PARSING_VERSION = hashlib.sha256(b''.join(
+    Path(__file__).with_name(file).read_bytes() for file in
+    ('files.py','skills.py','structure.py','layout.py','wording.py','research.py')
+) + (ROOT/'knowledge/workflow_reference/document_skills.json').read_bytes()).hexdigest()
 
 
 def folder(name):
@@ -149,10 +153,10 @@ def purge_version(name:str,version:str,request:PurgeVersion):
 def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''),
            online:bool=Form(False), note:str=Form('',max_length=3000),
            keyword:Annotated[str,Form(max_length=100)]=''):
-    root = folder(name)
+    folder(name)
     if not documents or len(documents)>8:
         raise HTTPException(422,'请选择 1 到 8 份资料')
-    files, blocks, sources = [], {}, []
+    files = []
     for doc in documents:
         raw = doc.file.read(10485761)
         if not raw or len(raw)>10485760:
@@ -161,6 +165,49 @@ def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''
     original_count = len(files)
     if note.strip():
         files.append(('补充说明.txt',note.encode()))
+    return _generate(name,files,original_count,profile,online,keyword)
+
+
+class ReparseRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    profile: str = Field(default='',max_length=100)
+    online: bool = False
+    keyword: str = Field(default='',max_length=100)
+
+
+@router.post('/reparse')
+def reparse(name:str,version:str,request:ReparseRequest):
+    old=current(name,version)
+    inputs=folder(name)/'用户输入'/version
+    # Reference links appended by analysis are not user uploads.
+    sources=[s for s in old.get('sources',[]) if s.get('sha256')]
+    if not 1 <= len(sources) <= 9 or inputs.resolve()!=inputs:
+        raise HTTPException(422,'原始资料记录不完整，请重新上传。')
+    files=[]
+    for i,src in enumerate(sources,1):
+        path=inputs/_stored_name(i,src['name'])
+        if path.resolve()!=path or not path.is_file() or not 0 < path.stat().st_size <= 10485760:
+            raise HTTPException(422,f'资料{i}的原始附件不可用，请重新上传。')
+        data=path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=src['sha256']:
+            raise HTTPException(409,f'资料{i}与归档时不一致，已停止重新解析。')
+        files.append((src['name'],data))
+    # Older versions recorded the note only in the source location suffix.
+    has_note=files[-1][0]=='补充说明.txt' and any(
+        k.startswith(f'S{len(files)}-') and k.endswith('补充说明') for k in old['blocks'])
+    count=old.get('document_count',len(files)-int(has_note))
+    if not 1 <= count <= 8 or len(files)-count not in (0,1):
+        raise HTTPException(422,'原始附件数量不正确，请重新上传。')
+    return _generate(name,files,count,request.profile,request.online,request.keyword,version)
+
+
+def _stored_name(index,filename):
+    return str(index)+'-'+re.sub(r'[^\w.（）() -]','_',filename)
+
+
+def _generate(name,files,original_count,profile,online,keyword,parent=None):
+    root=folder(name)
+    blocks,sources={},[]
     try:
         for i,(filename,data) in enumerate(files,1):
             sources.append(dict(name=filename,scope=f'资料{i}，用户提供',sha256=hashlib.sha256(data).hexdigest()))
@@ -177,7 +224,7 @@ def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''
         raise HTTPException(422,str(exc) if isinstance(exc,ValueError) else '不能读取资料，请检查格式或转换为 DOCX') from None
 
     # Reserve each revision independently; only complete pairs appear in history.
-    index = 1
+    index = max((int(v[1:]) for v in versions(name)),default=0)+1 if parent else 1
     while True:
         version = f'V{index:03d}'
         dest = output(name,version)
@@ -191,19 +238,22 @@ def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''
             index += 1
     try:
         flow = analyze(name,version,blocks,sources,profile,online,keyword.strip())
+        flow.update(document_count=original_count,parsing_version=PARSING_VERSION,matching_version=MATCH_VERSION)
+        if parent:
+            flow['reparsed_from']=parent
+            check=_review(flow,[p['id'] for p in flow['phases']],'')
         result = word(flow)
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from None
     inputs = root/'用户输入'/version
     inputs.mkdir(parents=True)
     for i,(filename,data) in enumerate(files,1):
-        safe = re.sub(r'[^\w.（）() -]','_',filename)
-        (inputs/f'{i}-{safe}').write_bytes(data)
+        (inputs/_stored_name(i,filename)).write_bytes(data)
     (dest/'workflow.docx').write_bytes(result)
     tmp = dest/'workflow.tmp'
     tmp.write_text(json.dumps(flow,ensure_ascii=False,indent=2),encoding='utf8')
     tmp.rename(dest/'workflow.json')
-    return flow
+    return dict(flow=flow,check=check) if parent else flow
 
 
 @router.get('/file')
@@ -232,7 +282,10 @@ def compose_document(name: str, version: str, request: DocumentPlan):
 
 @router.post('/review')
 def draft(name:str,version:str,order:list[str],profile:str=''):
-    flow = current(name,version)
+    return _review(current(name,version),order,profile)
+
+
+def _review(flow,order,profile):
     try:
         issues = review(flow, order)
         result = check_document(flow,order,match_document(flow,profile),issues,profile)
@@ -288,6 +341,8 @@ class Approval(BaseModel):
 def approve(name:str,version:str,request:Approval):
     flow = current(name,version)
     action = unresolved(flow,request.action)
+    if action.get('resolution')!='capability_gap':
+        raise HTTPException(422,'方法依据不足，不能据此新增元操作')
     if not request.approve:
         raise HTTPException(422,'请明确批准未覆盖的单步操作')
     if request.device not in options()['devices'] or re.search(r'[<>;&、，。；,\n]|然后|并|同时|之后|再将',request.title):

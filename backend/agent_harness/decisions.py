@@ -5,14 +5,18 @@ from pydantic import Field, ValidationError
 
 from ..planner.types import StrictModel
 from .checks import capability_inventory, phase_user_parameters
-from .contracts import AgentResponse
+from .contracts import AgentResponse, MAX_DOCUMENT_STEPS
 from .knowledge import assigned_rules
+from . import document_order
+
+
+MAX_ISSUE_IDS = 1000  # Same upper bound as workflow nodes and report findings.
 
 
 class Selection(StrictModel):
     question_id: str = Field(min_length=1, max_length=100)
     choice_id: str = Field(min_length=1, max_length=30)
-    issue_ids: list[str] = Field(default_factory=list, max_length=20)
+    issue_ids: list[str] = Field(default_factory=list, max_length=MAX_ISSUE_IDS)
 
 
 class ViewSelection(StrictModel):
@@ -22,8 +26,8 @@ class ViewSelection(StrictModel):
 
 
 class DecisionOutput(StrictModel):
-    decisions: list[Selection] = Field(min_length=1, max_length=100)
-    views: list[ViewSelection] = Field(default_factory=list, max_length=100)
+    decisions: list[Selection] = Field(min_length=1, max_length=200)  # 100 rules + 100 document phases
+    views: list[ViewSelection] = Field(default_factory=list, max_length=MAX_DOCUMENT_STEPS)
 
 
 class ReportAssemblyError(ValueError):
@@ -91,9 +95,15 @@ def contracts(context, role):
                 if m[1] in parameters else '本次确认量', template)
             views.append({'phase_id': phase['id'], 'titles': [{'id': 'registered', 'text': title}],
                 'subtitles': [{'id': 'registered', 'text': subtitle}]})
+    notice = '只允许选择这里列出的编号。不得新增判断项、问题、文字、参数或阶段。'
+    if role == 'ordering' and context['workflow'].get('order_evidence'):
+        questions.extend(document_order.questions(context['workflow']['order_evidence']))
+        notice += ('若有 prior: 问题，结合 order_evidence、phase_steps 及适用知识推断必要前序。'
+                   '区分初始材料和步骤产出。不能仅因相邻、共用设备或未注明前序就判定依赖。'
+                   'depends 必须在 issue_ids 中列出必要前序编号，其他选项留空。无法判断选 unknown。')
     return {'questions': questions, 'issues': issues, 'views': views,
             'parameter_markers': phase_user_parameters(context['workflow']),
-            'notice': '只允许选择这里列出的编号。不得新增判断项、问题、文字、参数或阶段。'}
+            'notice': notice}
 
 
 def response_schema(contract):
@@ -103,7 +113,7 @@ def response_schema(contract):
          'properties': {'question_id': {'const': q['id']},
                         'choice_id': {'enum': [c['id'] for c in q['choices']]},
                         'issue_ids': {'type': 'array', 'items': {'enum': q['allowed_issue_ids']} if q['allowed_issue_ids'] else {'not': {}},
-                                      'maxItems': len(q['allowed_issue_ids'])}}} for q in contract['questions']]}
+                                      'uniqueItems': True, 'maxItems': min(MAX_ISSUE_IDS, len(q['allowed_issue_ids']))}}} for q in contract['questions']]}
     if contract['views']:
         schema['properties']['views']['items'] = {'oneOf': [
             {'type': 'object', 'additionalProperties': False, 'required': ['phase_id', 'title_choice', 'subtitle_choice'],
@@ -120,12 +130,19 @@ def materialize(raw, contract, role, context):
     questions = {q['id']: q for q in contract['questions']}
     if len(selection.decisions) != len(questions) or {d.question_id for d in selection.decisions} != set(questions):
         raise ValueError('必须逐项选择已给出的判断项，不能增加、遗漏或重复')
-    checks, selected_issues = [], set()
+    checks, selected_issues, prior = [], set(), {}
     for choice in selection.decisions:
         question = questions[choice.question_id]
+        if len(choice.issue_ids) != len(set(choice.issue_ids)):
+            raise ValueError('同一判断项内不能重复选择问题编号')
         options = {c['id']: c['label'] for c in question['choices']}
         if choice.choice_id not in options or not set(choice.issue_ids) <= set(question['allowed_issue_ids']):
             raise ValueError('判断结论或问题编号不在程序给定的有限选项中')
+        if 'target' in question:
+            if (choice.choice_id == 'depends') != bool(choice.issue_ids):
+                raise ValueError('只有选择依赖其他步骤时才必须列出前序编号')
+            prior[question['target']] = choice
+            continue
         if choice.choice_id == 'fail' and not choice.issue_ids:
             raise ValueError('发现问题时必须选择程序列出的具体问题')
         if choice.choice_id != 'fail' and choice.issue_ids:
@@ -138,6 +155,12 @@ def materialize(raw, contract, role, context):
         findings.append({'category': 'scope', 'step_ids': [], 'title': '有知识条目的适用范围需核对',
             'description': '模型未能从当前给出的知识中确定部分约束是否适用于本次任务。',
             'suggestion': '展开规则记录核对对应条目；不需要因此填写设备或外部接口参数。'})
+    inferred, conflicts = [], []
+    if role == 'ordering' and context['workflow'].get('order_evidence'):
+        conflicts = [i['finding'] for i in context['hard_checks']['issues'] if i['code']=='DOCUMENT_ORDER']
+        pending, inferred = document_order.assess(context['workflow'],prior)
+        findings = conflicts + pending + findings
+        unknown = unknown or bool(pending)
     coverage, phases = [], []
     if role == 'capability':
         inventory = capability_inventory(context)
@@ -155,10 +178,15 @@ def materialize(raw, contract, role, context):
             raise ValueError('流程图只能选择已登记的专业表述，不能自由生成文字')
         phases.append({'phase_id': view.phase_id, 'title': titles[view.title_choice], 'subtitle': subtitles[view.subtitle_choice],
                        'parameter_fields': contract['parameter_markers'][view.phase_id]})
-    verdict = 'fail' if any(c['verdict'] == 'fail' for c in checks) else 'unknown' if unknown else 'pass'
+    verdict = 'fail' if conflicts or any(c['verdict'] == 'fail' for c in checks) else 'unknown' if unknown else 'pass'
     summary = {'capability': '已按元操作库核对全部编排动作；参数和设备接入不参与本项判断。',
                'ordering': '仅核对所给知识中的步骤先后、依赖、判断与任务范围。',
                'visualization': '按已登记的专业表述生成流程预览，未填写的实验参数在对应步骤中标记。'}[role]
+    if role == 'ordering' and context['workflow'].get('order_evidence'):
+        summary = (f'发现 {len(conflicts)} 处明确的步骤顺序或引用错误。' if conflicts else
+                   '未发现明确的顺序错误，部分信息不足以判断。' if unknown else '未发现步骤顺序冲突。')
+        if inferred:
+            summary += ' 根据步骤内容推断：' + '；'.join(inferred[:8])[:800] + ('等。' if len(inferred)>8 else '。')
     try:
         return AgentResponse.model_validate({'verdict': verdict, 'summary': summary, 'checks': checks,
             'coverage': coverage, 'phases': phases, 'findings': findings, 'recommendations': []})

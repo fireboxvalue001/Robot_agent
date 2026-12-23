@@ -51,6 +51,9 @@
 .intent-clarification[hidden] {display:none}
 .doc-fields {padding:14px;border:1px solid #486485;border-radius:10px}
 .doc-fields label {display:inline-block;margin:10px 16px 10px 0}
+.doc-fields [data-doc-defaults] {background:#23446b;color:#fff;border:1px solid #78a9e4}
+.doc-fields [data-doc-defaults]:hover {background:#305888}
+.doc-fields [data-doc-defaults]:focus-visible {outline:2px solid #aad1fc;outline-offset:2px}
 .doc-fields input {width:115px;background:#0d1723;color:white;padding:8px;border:1px solid #7694ad;border-radius:5px}
 .doc-node {margin:auto;width:min(94%,590px);border:1px solid #748ba1;background:#1d2b36;border-radius:10px;text-align:center;padding:16px 5%;overflow-wrap:anywhere;cursor:pointer}
 .doc-attention {border-color:#ffcb5d}
