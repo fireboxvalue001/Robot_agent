@@ -14,7 +14,7 @@ globalThis.CandidatePlanningView=Object.freeze({
   host.append(pane);
   const dialog=document.createElement('dialog');dialog.id='agent-planning-dialog';dialog.setAttribute('aria-labelledby','candidate-planning-title');
   const roles={capability:'目标拆解与能力组合',ordering:'独立审查与受限修正',visualization:'分组与展示规划'};
-  dialog.innerHTML=`<header><div><h2 id="candidate-planning-title">独立候选规划对比</h2><p>新链路只在此测试。原规则流程、C3编排及现有三智能体审查入口保持不变。</p></div><form method="dialog"><button class="button" aria-label="关闭候选规划测试">关闭</button></form></header>
+  dialog.innerHTML=`<header><div><h2 id="candidate-planning-title">独立候选规划对比</h2><p>新链路只在此测试。原规则流程、C3编排及现有四智能体审查入口保持不变。</p></div><form method="dialog"><button class="button" aria-label="关闭候选规划测试">关闭</button></form></header>
   <div class="planning-settings">${Object.entries(roles).map(([id,name])=>`<label>${name}模型<select data-planning-model="${id}"></select></label>`).join('')}<label>最多候选数<select id="candidate-count"><option value="1">1个（完整长流程建议先选此项）</option><option value="2">2个（需足够模型输出额度）</option></select></label></div>
   <details><summary>高级测试：组件消融</summary>${Object.entries(roles).map(([id,name])=>`<label><input type="checkbox" data-planning-disabled="${id}">本次不启用${name} </label>`).join('')}<p>被关闭的环节不会由规则结果冒充；没有合法AI候选时不绘制候选图。</p></details>
   <div class="planning-actions"><button type="button" id="candidate-start" class="button">规划当前任务</button><button type="button" id="candidate-refresh" class="button">刷新记录</button><button type="button" id="candidate-export" class="button" disabled>导出测试JSON</button></div>

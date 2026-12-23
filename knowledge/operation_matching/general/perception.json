@@ -22,7 +22,7 @@
     {"id":"perception.12","pattern":"冷却水流通正常|冷凝水流量","kind":"状态反馈","operation":"condenser.meta.read_flow","field":"flow_rate","aliases":[]},
     {"id":"perception.13","pattern":"相邻两次质量差|连续两次称量差|称量至恒重","kind":"数据处理","operation":"robot.meta.read_balance_mass","field":"mass_g","aliases":[]},
     {"id":"perception.14","pattern":"完整回流[—-]?虹吸循环|完整回流|回流循环","kind":"状态反馈","operation":"robot.meta.monitor_reflux","field":"completed_cycles","aliases":["回流"]},
-    {"id":"perception.15","pattern":"混合均匀|搅拌均匀|混合外观是否均匀|样品外观是否均匀","criterion":"样品外观是否均匀","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["确认混合均匀"]},
+    {"id":"perception.15","pattern":"(?:混合|搅拌|搅动|摇动|振荡)(?:使(?:其|样品|溶液|混合物)|至|到|直至)?(?:充分|完全)?均匀|(?:混合|样品|溶液)外观是否均匀","criterion":"样品外观是否均匀","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["确认混合均匀"]},
     {"id":"perception.16","pattern":"加样(?:已结束|已完成|已经结束|已经完成)|加样是否(?:已)?停止|是否已停止加样","criterion":"是否已停止加样","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["加样已结束"]},
     {"id":"perception.17","pattern":"设置容器封闭状态|(?:检查|确认|观察)容器是否(?:已)?(?:密封|封闭)|(?:容器的?)?(?:封闭部件|瓶塞|瓶盖)是否(?:已)?就位","criterion":"容器的封闭部件是否就位","kind":"视觉观察","operation":"robot.meta.inspect_sample_appearance","field":"appearance_features","aliases":["确认","检查","观察","密封","设置容器封闭状态"]}
   ]

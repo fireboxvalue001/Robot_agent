@@ -212,7 +212,7 @@ def extract(flow):
                             covered.append(a['id'])
                     pending = [(a,pos) for a,pos in pending if a['id'] not in covered]
                     key = covered[0] if covered else f"{step['id']}:state{i}:{match.start()}"
-                    verb = '确认混合均匀' if match[0] in ('混合均匀','搅拌均匀') else match[0]
+                    verb = '确认混合均匀' if criterion=='样品外观是否均匀' else match[0]
                     rows.append(dict(base,id=key,verb=verb,kind=kind,target=target,field=field,
                                      criterion=criterion,
                                      position=match.end()-1,origin_ids=covered,rule_ids=[rule['id']]))
@@ -255,12 +255,13 @@ def extract(flow):
                     if row['verb']=='搅拌':
                         row['position']=len(text)
             evidence.merge_lid_positions(rows,text,phase['tools'])
+            evidence.level_endpoint(rows,base)
             rows.sort(key=lambda r:r['position'])
             for row in rows:
                 row['offset']=row.pop('position')
                 verb = row['verb']
                 row['display_text'] = lines.get(verb,plain(text))
-                if row.get('criterion'):
+                if row.get('criterion') and not row.get('display_verb'):
                     row['display_verb'] = '观察'+row['criterion']
                 if verb=='设置空白参比':
                     row['display_verb'] = '用不含样品的对照液设置参比'
@@ -288,6 +289,8 @@ def extract(flow):
                     rows.append(guard)
             requirements.extend(rows)
     evidence.interpret(flow,requirements,OTHER_OPTICS,NEGATED)
+    for row in requirements:
+        evidence.control_detail(row)
     return requirements
 
 
@@ -352,7 +355,7 @@ def options_for(row, names, operations, scenario):
             selected=rule
             break
     if verb in ('加入','补加') and not selected and not row.get('target'):
-        obj = re.split('[，,；;。]',text[row['offset']+len(verb):])[0].strip()
+        obj = re.split('[，,；;。]|(?:直?至)(?=液面|液位|高度|半高)',text[row['offset']+len(verb):])[0].strip()
         if re.fullmatch(r'(?:蒸馏|去离子|纯|清|超纯)?水|(?:样品|待测|标准|缓冲)?(?:溶液|液体)',obj):
             row.update(target='liquid_dispenser.meta.dispense',evidence=obj,purpose='向指定容器中加液')
     if selected and 'target' not in row:
@@ -443,12 +446,57 @@ def active_operations():
             if o['status']!='disabled'}
 
 
+def sentence_parts(flow, rows):
+    """Freeze the semantic split before binding operations or consulting model choices."""
+    steps={s['id']:dict(source=s['text'],actions=[]) for p in flow['phases'] for s in p['instructions']}
+    owners={r['id']:r['step_id'] for r in rows}
+    for row in rows:
+        step=steps.get(row['step_id'])
+        if step is None:
+            continue
+        if row.get('reference_to'):
+            if row['verb']=='取样':
+                step['sample_reference']=owners[row['reference_to']]
+            continue
+        if row.get('control') and row['control']['type']!='constraint':
+            step['actions'].append(dict(id=row['id'],action=row['control']['text'],verb=row['verb'],
+                                        kind='流程控制',control=row['control']))
+            continue
+        if row.get('control'):
+            step.setdefault('notes',[]).append(row['control']['text'])
+            continue
+        if row.get('criteria'):
+            for i,item in enumerate(row['criteria']):
+                step['actions'].append(dict(id=f"{row['id']}:check{i}",action='检查'+item,verb='检查',
+                                            kind='判断条件',criterion=item))
+            continue
+        if row['kind'] in ('非操作内容','流程控制','数据记录'):
+            if row.get('prerequisite'):
+                step.setdefault('prerequisites',[]).append(row['prerequisite']['text'])
+            if row['verb']=='判断或循环' and row.get('requires_feedback'):
+                step['feedback_required']=True
+            if row['verb']!='判断或循环':
+                step.setdefault('notes',[]).append(row['verb'])
+            continue
+        part=dict(id=row['id'],action=row.get('display_verb',row['verb']),verb=row['verb'],kind=row['kind'])
+        if re.search(r'(绘制|建立|拟合)(标准|校准)曲线',row['verb']) and '回归' in step['source']:
+            part['action']+='并拟合回归方程'
+        if row.get('criterion'):
+            part['criterion']=row['criterion']
+        elif row['verb']=='水浴加热':
+            part['temperatures']=[q for q in row['quantities'] if '℃' in q or '°C' in q]
+        step['actions'].append(part)
+        step['quantities']=list(dict.fromkeys(step.get('quantities',[])+row['quantities']))
+    return steps
+
+
 def match_document(flow, profile=''):
     operations = active_operations()
     names = {k:o['name'] for k,o in operations.items()}
     with closing(registry.db()) as conn:
         bindings = {r['key']:r for r in conn.execute('SELECT * FROM document_operation_bindings')}
     rows = extract(flow)
+    split = sentence_parts(flow,rows)
     scenario = KB.scenario(flow['name'])
     jobs = []
     calls = []
@@ -463,8 +511,11 @@ def match_document(flow, profile=''):
             row['feedback']=dict(provider='vision' if visual else 'external',
                                  states=['满足','不满足','无法判断'],unknown='复核',
                                  required_evidence='图像及识别结果' if visual else '实际状态反馈')
-            if visual and row.get('criterion'):
-                row['feedback'].update(criterion=row['criterion'],result=None,basis='视觉观察接口，尚未获得实测结果')
+            if row.get('criterion'):
+                row['feedback'].update(criterion=row['criterion'],result=None,
+                    basis='视觉观察接口，尚未获得实测结果' if visual else '等待实际读数')
+            if row.get('criteria'):
+                row['feedback']['checks']=[dict(criterion=c,result=None) for c in row['criteria']]
         choices,ids = options_for(row,names,operations,scenario)
         saved = bindings.get(binding_key(flow,row))
         if not row.get('method_gap') and not row.get('sequence') and saved and saved['operation_id'] in names and (
@@ -483,11 +534,13 @@ def match_document(flow, profile=''):
                     outputs=o.get('output_hint') or list(o['outputs'].get('properties',{})))
              for k,o in operations.items()}
     logs = decide(jobs,hints,profile) if jobs else []
+    for row in jobs:
+        if row.get('selected'):
+            row.update(operation_ids=[row['selected']],decision='model')
+    evidence.order_references(flow,rows)
     for row in rows:
         if 'status' in row:
             continue
-        if row.get('selected'):
-            row.update(operation_ids=[row['selected']],decision='model')
         ids = row['operation_ids']
         if not ids:
             internal = bool(row.get('method_gap') or row['candidates'] or row['kind']=='待识别')
@@ -513,4 +566,4 @@ def match_document(flow, profile=''):
     return dict(name=flow['name'],version=flow['version'],profile=profile or 'local',
                 matching_version=MATCH_VERSION,rules_sha256=RULE_HASH,knowledge_sha256=KB.digest,knowledge_sources=KB.sources,
                 scenario=KB.scenarios.get(flow['name']),
-                requirements=rows,calls=calls,model_checks=logs,catalog=names,execution_allowed=False)
+                sentence_parts=split,requirements=rows,calls=calls,model_checks=logs,catalog=names,execution_allowed=False)

@@ -51,6 +51,44 @@ class DocumentTests(unittest.TestCase):
         result=self.match_text('用磁力搅拌器搅拌5分钟，再搅拌10分钟。')
         self.assertEqual([c['operation_id'] for c in result['calls']],['magnetic_stirrer.meta.start']*2)
 
+    def test_reference_before_read_preserves_evidence(self):
+        def plan(text):
+            flow=api.analyze('其他检测','V101',{'S1-段落1':'P01 光度测量','S1-段落2':'操作：'+text},[])
+            return api.compose(flow,[p['id'] for p in flow['phases']])
+        reading='用紫外分光光度计读取样品吸光度。'
+        draft=plan(reading+'用水作空白对照。')
+        nodes=[n for n in draft['nodes'] if n['kind']=='action']
+        self.assertEqual([n['operation_id'].split('.')[-1] for n in nodes],['set_blank','read_absorbance'])
+        self.assertEqual([n['step_id'] for n in nodes],['P01.02','P01.01'])
+        self.assertEqual(draft['phases'][0]['document_step_id'],'P01.02')
+        later=plan(reading+'用下次测量的溶液作空白对照。')
+        self.assertEqual(later['nodes'][0]['operation_id'].split('.')[-1],'read_absorbance')
+        self.assertFalse(draft['execution_allowed'])
+
+    def test_control_scopes_and_level_feedback_are_not_equipment_commands(self):
+        result=self.match_text('每个样品准备三份独立平行样。依次完成四个工位的安装。保持试管竖直，避免污染。')
+        controls=[r['control'] for r in result['requirements'] if r.get('control')]
+        self.assertEqual([c['type'] for c in controls],['parallel','repeat','constraint'])
+        self.assertEqual([c['count'] for c in controls[:2]],['三','四'])
+        self.assertFalse(result['calls'])
+        level=self.match_text('向抽提室加入水至高度的三分之一。')
+        self.assertEqual([c['operation_id'] for c in level['calls']],
+                         ['liquid_dispenser.meta.dispense','robot.meta.inspect_liquid_level'])
+        self.assertTrue(any(r.get('requires_feedback') for r in level['requirements']))
+        other=self.match_text('向烧杯加入水至高度的三分之一。')
+        self.assertNotIn('robot.meta.inspect_liquid_level',[c['operation_id'] for c in other['calls']])
+        check=self.match_text('检查接头是否完整、支架是否牢固。')
+        self.assertEqual([p['criterion'] for p in check['sentence_parts']['P01.01']['actions']],
+                         ['接头是否完整','支架是否牢固'])
+
+    def test_preview_preserves_prohibitions_and_stop_actions(self):
+        flow=api.analyze('通用处理','V101',{'S1-段落1':'P01 样品处理',
+            'S1-段落2':'操作：将称量瓶清洗干净。不得超过设备容量。停止搅拌。'},[])
+        draft=api.compose(flow,[p['id'] for p in flow['phases']])
+        self.assertEqual(draft['phases'][0]['label'],'清洗称量瓶')
+        self.assertEqual(draft['phases'][-1]['label'],'停止搅拌')
+        self.assertTrue(any('不得超过设备容量' in p['subtitle'] for p in draft['phases']))
+
     def test_optical_blank_precedes_series_and_metric_requires_evidence(self):
         text='P01 对照液测量\n操作：用分光光度计检测系列标准液，检测时使用溶剂空白对照；'
         result=self.match_text(text+'\nP02 拟合\n前序步骤：P01。\n操作：以吸光度为纵坐标、浓度为横坐标绘制标准曲线。')
@@ -72,6 +110,14 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             api.approve(flow['name'],flow['version'],api.Approval(action=plan['internal_reviews'][0]['requirement_id'],
                 device='generic',title='另建搅拌',inputs='样品',outcome='结果',approve=True))
+
+    def test_sample_reference_links_to_only_one_dose(self):
+        flow=self.create('P01 样品处理\n操作：搅拌使其均匀后取样。取合适(1g)样品于瓶中。')
+        nodes=self.plan(flow)['nodes']
+        self.assertEqual([(n['step_id'],n['sample_step_id']) for n in nodes if 'sample_step_id' in n],
+                         [('P01.01','P01.02')])
+        self.assertEqual([n['step_id'] for n in nodes
+                          if n.get('operation_id')=='gravimetric_doser.meta.dispense'],['P01.02'])
 
     def test_local_equipment_evidence_does_not_override_explicit_method(self):
         result=self.match_text('使用磁力搅拌器。搅拌5分钟。')
@@ -219,6 +265,12 @@ class DocumentTests(unittest.TestCase):
         flow['phases'][1]['conditions']=['取合适','0.1g左右','样品','分析纯','设备就绪待确认']
         plan=api.compose(flow,['P01','P02'])
         review=api.draft(flow['name'],flow['version'],['P01','P02'])
+        first=[n for n in plan['nodes'] if n['step_id']=='P02.01']
+        self.assertEqual([n['arguments']['inspection_item']['value'] for n in first
+                          if n.get('operation_id')=='robot.meta.inspect_sample_appearance'],
+                         ['样品是否清澈透明','样品外观是否均匀'])
+        self.assertEqual([n['step_id'] for n in plan['nodes']
+                          if n.get('operation_id')=='gravimetric_doser.meta.dispense'],['P02.01'])
         summaries=[r['operation_summary'] for r in review['mapping']['requirements'] if 'operation_summary' in r]
         self.assertIn('制备不同浓度的对照液',summaries[0])
         self.assertNotIn('检测',summaries[0])
@@ -365,7 +417,7 @@ class DocumentTests(unittest.TestCase):
         with patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
                 patch('backend.workflow_docs.compose.generate',side_effect=reply):
             plan=self.plan(flow,'test')
-        self.assertEqual(roles,['capability','ordering','visualization'])
+        self.assertEqual(roles,['decomposition','capability','ordering','visualization'])
         self.assertEqual(plan['agents']['capability']['output']['verdict'],'fail')
         self.assertEqual(plan['agents']['ordering']['status'],'failed')
         views=plan['agents']['visualization']['output']['phases']

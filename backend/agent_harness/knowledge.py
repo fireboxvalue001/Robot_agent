@@ -45,6 +45,8 @@ def runtime_rules(root=ROOT, scenario_id=None):
 def assigned_rules(bundle, role):
     def relevant(rule):
         key = rule['id']
+        if role == 'decomposition':
+            return key in {'PROJECT.2.3','PROJECT.2.8','PROJECT.3.5','PROJECT.3.10'}
         if role == 'capability':
             return key in {'PROJECT.2.2', 'PROJECT.2.4', 'PROJECT.2.7'}
         if role == 'ordering':

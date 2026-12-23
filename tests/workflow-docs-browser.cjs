@@ -107,7 +107,8 @@ const {spawn}=require('node:child_process');
       await page.locator('.doc-jump').first().waitFor();
       const titles=await page.locator('.doc-node .doc-locate').allTextContents();
       assert.equal(titles.length,2);
-      assert.deepEqual(titles,await page.locator('#semantic-flow .doc-group button').allTextContents());
+      assert.deepEqual(titles,await page.locator('#semantic-flow .doc-group > details > summary').evaluateAll(
+        heads=>heads.map(h=>h.firstChild.textContent)));
       assert.equal(await page.locator('.doc-node').first().locator('.doc-substeps > li').count(),2);
       assert.equal(await page.locator('.doc-arrow').count(),1);
       const reviewInput=await page.evaluate(()=>window.getAgentHarnessInput());
@@ -143,7 +144,7 @@ const {spawn}=require('node:child_process');
       async function checkNumbers(){
         const counts=new Map();
         for(const card of await cards.all()){
-          const phase=await card.getAttribute('data-doc-phase');
+          const phase=await card.evaluate(el=>el.closest('.doc-substep').dataset.docStep);
           const name=await card.evaluate(el=>workflow.find(step=>step.id===el.dataset.stepId).operation.name);
           assert.equal(await card.locator('.flow-main strong').first().innerText(),name);
           assert.doesNotMatch(await card.innerText(),/使用能力：/);
@@ -153,6 +154,12 @@ const {spawn}=require('node:child_process');
         }
       }
       await checkNumbers();
+      const firstGroup=page.locator('#semantic-flow .doc-group').first();
+      const firstStep=firstGroup.locator('.doc-substep').first();
+      await firstStep.locator(':scope > details > summary').click();
+      assert.equal(await cards.first().isVisible(),false);
+      await firstStep.locator(':scope > details > summary').click();
+      assert.equal(await cards.first().isVisible(),true);
       assert.equal(await page.locator('.doc-node details, #reasoning-trace .doc-warning').count(),0);
       assert.equal(await page.locator('#semantic-flow .flow-card.doc-gap:not([data-step-id])').count(),1);
       assert.equal(await page.locator('#semantic-flow .doc-gap[draggable=true]').count(),0);
@@ -161,7 +168,10 @@ const {spawn}=require('node:child_process');
       assert.match(await cards.first().innerText(),/12mL/);
       assert.match(await cards.nth(1).innerText(),/70℃/);
       assert.equal(await page.locator('#semantic-flow .doc-gap').count(),1);
-      await cards.nth(1).dragTo(cards.nth(2));
+      const dragged=await cards.nth(1).getAttribute('data-step-id');
+      await cards.nth(1).evaluate(el=>el.scrollIntoView({block:'center'}));
+      await cards.nth(1).locator('.flow-index').dragTo(cards.nth(2).locator('.flow-index'));
+      assert.equal(await cards.nth(2).getAttribute('data-step-id'),dragged);
       await assert.rejects(page.evaluate(()=>window.getAgentHarnessInput()),/卡片已修改/);
       await page.locator('#semantic-flow').getByText(/与文档顺序不一致/).first().waitFor();
       await cards.first().locator('.flow-remove').click();

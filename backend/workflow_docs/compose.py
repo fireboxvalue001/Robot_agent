@@ -140,6 +140,66 @@ def describe(text, title):
     return title,text
 
 
+def reference_units(units):
+    """Order the preview by the matched dependency, retaining archived sentence IDs."""
+    result=[]
+    for step,text,selected in units:
+        before=next((r['before_read'] for r in selected if r.get('before_read')),None)
+        if before and result:
+            original,reading,items=result[-1]
+            if items and items[-1]['id']==before:
+                if len(items)==1:
+                    result.insert(len(result)-1,(step,text,selected))
+                    continue
+                # A sentence may contain both wavelength setup and a reading.
+                split=re.search(r'\d\s*nm\b',reading,re.I|re.ASCII)
+                if split:
+                    result[-1]=(original,reading[:split.end()],items[:-1])
+                    read=items[-1]
+                    read['display_step_id']=step['id']
+                    target=reading[split.end():].strip(' ，,。；')
+                    target=re.sub(r'^对(.+)进行检测$',r'读取\1的吸光度',target)
+                    result.append((step,text.rstrip('。；')+'，再'+target,selected+[read]))
+                    continue
+        result.append((step,text,selected))
+    return result
+
+
+def operation_title(text, phase, selected, fallback):
+    """Prefer explicit actions; vessel names and station names are not commands."""
+    body=text.strip(' 。；')
+    if any(r.get('before_read') for r in selected):
+        return '设置参比并读取吸光度' if len(selected)>1 else '设置空白参比'
+    if re.search(r'波长.*\d\s*nm$',body,re.I):
+        return '设置检测波长'
+    if re.match('停止|关闭|暂停|终止|记录|弃去|丢弃|舍弃',body):
+        return body.split('，')[0]
+    wash=re.fullmatch(r'将(.+?)(清洗|漂洗)(?:干净)?',body)
+    if wash:
+        return wash[2]+wash[1]
+    if '放入' in body and '称量瓶' in body:
+        return body
+    if any('robot.meta.read_balance_mass' in r.get('operation_ids',[]) for r in selected) and re.search('称量(?!瓶)',body):
+        output=phase.get('output','')
+        obj=output.removesuffix('质量').removeprefix('各') if output.endswith('质量') else ''
+        if not obj:
+            for instruction in phase['instructions']:
+                if selected and instruction['id']==selected[0]['step_id']:
+                    break
+                loaded=re.search(r'将([^，。；]{1,16})放入(?:已恒重的?)?(称量瓶|坩埚)',instruction['text'])
+                together=re.search(r'将([^，。；]{1,16}(?:及|和|与)[^，。；]{1,10})置于',instruction['text'])
+                if loaded or together:
+                    obj=loaded[2]+'及'+loaded[1] if loaded else together[1]
+                    break
+        repeat=re.search('复烘|重复|相邻两次',body)
+        if not obj or len(obj)>18:
+            return '再次称量并比较质量' if repeat else '读取天平质量'
+        return ('再次测量' if repeat else '测量')+obj+'的质量'
+    if '称量瓶' in body and fallback=='称量样品':
+        return phase['title']
+    return fallback
+
+
 def presentation_steps(phases, rows):
     """Map each call to a reader step without renumbering the archived evidence."""
     by_step=defaultdict(list)
@@ -162,6 +222,7 @@ def presentation_steps(phases, rows):
                 end=pieces[i+1][0] if i+1<len(pieces) else len(step['text'])+1
                 selected=[r for r in group if offset<=r.get('offset',0)<end]
                 units.append((step,text,selected))
+        units=reference_units(units)
         if not units:
             units=[(None,phase['title'],[])]
         for i,(step,text,selected) in enumerate(units):
@@ -174,14 +235,17 @@ def presentation_steps(phases, rows):
             if len(title)<4 or title in ('进行检测','待识别操作'):
                 title=next((label for term,label in [
                     ('紫外分光光度计','使用紫外分光光度计检测'),('过滤','过滤样品'),('移取','移取液体'),
-                    ('称量','称量样品'),('水浴','水浴加热'),('搅拌','搅拌样品'),('静置','静置样品'),
+                    ('水浴','水浴加热'),('搅拌','搅拌样品'),('静置','静置样品'),
                     ('加液','加入液体'),('定容','补足规定体积')] if term in text),phase['title'])
             label,subtitle=describe(text,title)
             label=concise(label,'实验操作')
-            if label.strip('。')==subtitle:
-                label=next((label for term,label in [('水浴','水浴加热'),('搅拌','搅拌样品'),
-                    ('加热','加热样品'),('称量','称量样品'),('检测','检测样品'),('观察','观察样品状态')]
-                    if term in text),label)
+            label=concise(operation_title(text,phase,selected,label),label)
+            if subtitle=='称量' and label.endswith('的质量'):
+                subtitle=label
+            elif label.startswith('再次测量') and label.endswith('的质量'):
+                subtitle=subtitle.replace('称量',label,1)
+            elif label.startswith('测量') and label.endswith('的质量') and subtitle.endswith('后称量'):
+                subtitle=subtitle[:-2]+label
             subtitle=concise(subtitle,'',300)
             if not subtitle or subtitle==label:
                 subtitle=label
@@ -217,10 +281,12 @@ def review_snapshot(plan,scope):
     snapshot = {k:plan[k] for k in ('source_type','name','version','source_digest','knowledge_sha256',
                                     'parameters','ordering','order_evidence','execution_allowed')}
     snapshot['scope'] = scope
-    snapshot['phases'] = [{k:p[k] for k in ('id','source_phase','source_title','label','subtitle','requires')}
+    snapshot['sentence_parts']=plan['sentence_parts']
+    snapshot['phases'] = [{k:p[k] for k in ('id','document_step_id','source_phase','source_title','label','subtitle','requires')}
                           for p in plan['phases']]
     snapshot['nodes'] = [{k:n[k] for k in ('id','kind','phase_id','label','operation_id','operation_version',
-                                          'requires','arguments','prerequisites') if k in n}
+                                          'requires','arguments','prerequisites','step_id','requirement_id',
+                                          'control','criteria','requires_feedback','display_step_id') if k in n}
                          for n in plan['nodes']]
     snapshot['signature'] = review_signature(snapshot)
     return snapshot
@@ -318,6 +384,7 @@ def compose(flow, order, profile=''):
     instructions = {step['id']:step for phase in flow['phases'] for step in phase['instructions']}
     nodes, fields = [], {}
     phases, target, last = presentation_steps(result['phases'],mapping['requirements'])
+    source_steps = {r['id']:r['step_id'] for r in mapping['requirements']}
     for row in result['mapping']['requirements']:
         step = instructions.get(row['step_id'],{})
         phase_id,clause=target.get(row['id'],(last[row['phase']],row['context']))
@@ -325,13 +392,18 @@ def compose(flow, order, profile=''):
                     context=row['context'],requirement_id=row['id'],rule_ids=row.get('rule_ids',[]),
                     prerequisites=step.get('requires',[]),feedback=row.get('feedback'),
                     prerequisite=row.get('prerequisite'),required_signal=row.get('required_signal'))
+        for field in ('display_step_id','control','criteria'):
+            if field in row:
+                base[field]=row[field]
         if row.get('resolution')=='internal':
             nodes.append(dict(base,id=row['id'],kind='guard',label=row.get('display_verb',row['verb']),
                               prerequisite=dict(owner='method',confirmed=False,text=row['reason'])))
             continue
         if row['kind'] in ('流程控制','非操作内容','数据记录'):
+            if row['verb']=='取样' and row.get('reference_to') in source_steps:
+                base['sample_step_id']=source_steps[row['reference_to']]
             nodes.append(dict(base,id=row['id'],kind='guard' if row['kind']=='流程控制' else 'note',
-                              label=row['prerequisite']['text'] if row.get('prerequisite') else row['verb'],
+                              label=(row.get('prerequisite') or row.get('control') or {}).get('text',row['verb']),
                               requires_feedback=row.get('requires_feedback',[])))
             continue
         group = calls[row['id']]
@@ -357,6 +429,7 @@ def compose(flow, order, profile=''):
                 source_digest=digest(flow),knowledge_sha256=mapping['knowledge_sha256'],profile=profile,
                 phases=phases,nodes=nodes,parameters=fields,ordering=issues,questions=flow['questions'],
                 order_evidence=order_evidence(result['phases']),
+                sentence_parts=mapping['sentence_parts'],
                 source_steps=instructions,integrity=result['integrity'],internal_reviews=result['internal_reviews'],
                 capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False,
                 clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items()

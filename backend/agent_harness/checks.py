@@ -105,6 +105,8 @@ def validate_agent_output(role, output, context):
     node_ids = {n['id'] for n in workflow['nodes']}
     phase_ids = {p['id'] for p in workflow['phases']}
     rules = {r['id'] for r in assigned_rules(context['knowledge'], role)}
+    if role=='decomposition':
+        rules={q['id'] for q in context['decision_contracts'][role]['questions']}
     actual = [c.rule_id for c in output.checks]
     if len(set(actual)) != len(actual) or set(actual) != rules:
         raise ValueError('规则检查必须逐项覆盖本智能体收到的规则编号，不得引用不存在的规则')
@@ -173,6 +175,9 @@ def validate_agent_output(role, output, context):
 
 def prompt_context(context, role, earlier):
     workflow = context['workflow']
+    if role=='decomposition':
+        return dict(task=context['task'],rules=assigned_rules(context['knowledge'],role),
+                    workflow=dict(nodes=[],phases=[]),earlier_agents={})
     used = {n['operation_id'] for n in workflow['nodes'] if n.get('operation_id')}
     node_fields = {'id', 'phase_id', 'kind', 'label', 'operation_id', 'operation_version', 'arguments',
                    'requires', 'outputs', 'data_refs', *BRANCHES, 'check', 'guard', 'comparison',
@@ -182,6 +187,12 @@ def prompt_context(context, role, earlier):
                   'pending_requirements', 'readiness', 'execution_allowed', 'task_scope') if k in workflow}
     projection['nodes'] = [{k: v for k, v in n.items() if k in node_fields} for n in workflow['nodes']]
     projection['phases'] = [{'id': p['id'], 'label': p['label']} for p in workflow['phases']]
+    if role in ('ordering','visualization') and workflow.get('source_type')=='workflow_document':
+        projection['original_sentences']={k:v['source'] for k,v in workflow['sentence_parts'].items()}
+        for row,p in zip(projection['phases'],workflow['phases']):
+            row.update(source_id=p.get('document_step_id',p['id']),stage=p['source_title'])
+        if role=='ordering':
+            projection['feedback_steps']=[k for k,v in workflow['sentence_parts'].items() if v.get('feedback_required')]
     if role=='ordering' and workflow.get('source_type')=='workflow_document':
         projection['dependencies']={p['id']:p['requires'] for p in workflow['phases']}
         projection['order_evidence']=workflow['order_evidence']

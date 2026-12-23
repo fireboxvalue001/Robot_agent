@@ -5,14 +5,15 @@ from pydantic import Field, model_validator
 
 from ..planner.types import StrictModel
 
-Agent = Literal['capability', 'ordering', 'visualization']
-AGENTS = ('capability', 'ordering', 'visualization')
+Agent = Literal['decomposition', 'capability', 'ordering', 'visualization']
+AGENTS = ('decomposition', 'capability', 'ordering', 'visualization')
 # Document substeps are finer-grained than the source's top-level phases.
 MAX_DOCUMENT_STEPS = 500
 Verdict = Literal['pass', 'fail', 'unknown']
 
 
 class ModelSelection(StrictModel):
+    decomposition: str = Field(default='default', pattern=r'^[A-Za-z0-9_-]{1,64}$')
     capability: str = Field(default='default', pattern=r'^[A-Za-z0-9_-]{1,64}$')
     ordering: str = Field(default='default', pattern=r'^[A-Za-z0-9_-]{1,64}$')
     visualization: str = Field(default='default', pattern=r'^[A-Za-z0-9_-]{1,64}$')
@@ -22,7 +23,7 @@ class RunRequest(StrictModel):
     task: str = Field(min_length=1, max_length=10000)
     workflow: dict
     models: ModelSelection = Field(default_factory=ModelSelection)
-    disabled_agents: list[Agent] = Field(default_factory=list, max_length=3)
+    disabled_agents: list[Agent] = Field(default_factory=list, max_length=4)
 
     @model_validator(mode='after')
     def bounded(self):
@@ -48,7 +49,7 @@ class RunRequest(StrictModel):
 class Variant(StrictModel):
     label: str = Field(min_length=1, max_length=60)
     models: ModelSelection = Field(default_factory=ModelSelection)
-    disabled_agents: list[Agent] = Field(default_factory=list, max_length=3)
+    disabled_agents: list[Agent] = Field(default_factory=list, max_length=4)
 
 
 class ComparisonRequest(StrictModel):
@@ -91,7 +92,7 @@ class PhaseView(StrictModel):
 
 
 class Finding(StrictModel):
-    category: Literal['capability', 'order', 'dependency', 'branch', 'scope', 'parameter']
+    category: Literal['decomposition', 'capability', 'order', 'dependency', 'branch', 'scope', 'parameter', 'visualization']
     step_ids: list[str] = Field(default_factory=list, max_length=30)
     title: str = Field(min_length=1, max_length=80)
     description: str = Field(min_length=1, max_length=400)
@@ -101,7 +102,7 @@ class Finding(StrictModel):
 class AgentResponse(StrictModel):
     verdict: Verdict
     summary: str = Field(min_length=1, max_length=1000)
-    checks: list[Check] = Field(min_length=1, max_length=100)
+    checks: list[Check] = Field(min_length=1, max_length=1000)
     recommendations: list[str] = Field(default_factory=list, max_length=20)
     coverage: list[Coverage] = Field(default_factory=list, max_length=1000)
     phases: list[PhaseView] = Field(default_factory=list, max_length=MAX_DOCUMENT_STEPS)

@@ -90,6 +90,77 @@ def supplement_optics(rows,base,negated):
         rows.append(dict(base,id=base['step_id']+':blank',verb='使用空白对照',kind='动作',position=pos-1))
 
 
+def control_detail(row):
+    """Keep explicit scopes and constraints separate from equipment calls."""
+    text=row['context'].strip('。； ')
+    count=r'([一二三四五六七八九十百两\d]+)'
+    parallel=re.fullmatch(r'(?:每[个份种]样品)?(?:各|分别)?准备'+count+r'份(独立)?平行样',text)
+    stations=re.fullmatch(r'(?:依次|逐一|分别)?完成'+count+r'个(工位|通道)的?(安装|组装)',text)
+    if parallel and row['verb'] in ('准备','待识别操作'):
+        row.update(kind='流程控制',verb='平行样分组',control=dict(type='parallel',count=parallel[1],
+                   independent=bool(parallel[2]),text=text))
+    elif stations and row['verb'] in ('安装','组装','完成','待识别操作'):
+        row.update(kind='流程控制',verb='分组重复',control=dict(type='repeat',count=stations[1],
+                   unit=stations[2],action=stations[3],text=text))
+    elif row['verb'] in ('保持','待识别操作','原文说明') and re.fullmatch(
+            r'保持[^，；。]{1,30}(?:直立|竖直|水平|平放|垂直)(?:[，,]避免[^。；]+)?',text):
+        row.update(kind='流程控制',verb='保持指定姿态',control=dict(type='constraint',text=text))
+    elif row['verb'] in ('原文说明','非操作内容','待识别操作') and re.search('不得|严禁|禁止|不允许|不可超过',text):
+        row.update(kind='流程控制',verb='操作限制',control=dict(type='constraint',text=text))
+    elif row['verb'] in ('检查','核对','确认') and text.count('是否')>=2:
+        items=[s for s in re.split('[、，,；]|以及',text[len(row['verb']):]) if '是否' in s]
+        if len(items)>1:
+            row.update(criteria=items,display_verb=row['verb']+'、'.join(items))
+
+
+def level_endpoint(rows,base):
+    text=base['context']
+    end=re.search(r'(?:直至|加至|至|达到)((?:[^，；。]{0,12}高度(?:的)?|液位|液面)\s*约?\s*'
+                  r'(?:[一二三四五六七八九十]+分之[一二三四五六七八九十]+|一半|\d+/\d+|\d+(?:\.\d+)?[%％])|半高)',text)
+    if not end or not any(r['verb'] in ('加入','加液','注入','补加','灌入') for r in rows):
+        return
+    if re.search('不得|禁止|无需|不必|如果|若',text) or any(r.get('field')=='level_ratio' for r in rows):
+        return
+    # A level reader for one vessel must never stand in for an unrelated sensor.
+    target='robot.meta.inspect_liquid_level' if '抽提室' in text else None
+    rows.append(dict(base,id=base['step_id']+':level',kind='状态反馈',verb='判断液位',
+                     display_verb='检查液面是否达到'+end[1],criterion='液面达到'+end[1],
+                     field='level_ratio',target=target,position=end.start()))
+
+
+def order_references(flow, rows):
+    """Move only an unambiguous trailing reference specification before its reading."""
+    groups=defaultdict(list)
+    for r in rows:
+        groups[r['phase']].append(r)
+    for phase in flow['phases']:
+        group=groups[phase['id']]
+        reads=[r for r in group if r['operation_ids']==[READ]]
+        blanks=[r for r in group if r['operation_ids']==[BLANK]]
+        if len(reads)!=1 or len(blanks)!=1:
+            continue
+        read,blank=reads[0],blanks[0]
+        steps=phase['instructions']
+        if not any(a['id']==read['step_id'] and b['id']==blank['step_id'] and not b.get('requires')
+                   for a,b in zip(steps,steps[1:])):
+            continue
+        same=[r for r in group if r['step_id']==read['step_id']]
+        if len(same)>1 and not (len(same)==2 and same[0]['operation_ids']==[UV+'set_wavelength']
+                and re.search(r'\d\s*nm\b',read['context'],re.I|re.ASCII)):
+            continue
+        if (not BLANK_USE.fullmatch(blank['context'].strip('。； ')) or
+                re.search('下次|下一|另一次|测量后|检测后|随后|重新|复测|之后|完成后',blank['context']) or
+                any(r is not blank and r['step_id']==blank['step_id'] for r in group) or
+                rows.index(blank)!=rows.index(read)+1):
+            continue
+        blank['before_read']=read['id']
+        read['display_verb']='读取吸光度'
+        if len(same)==2:
+            same[0]['display_verb']='设置检测波长'
+        rows.remove(blank)
+        rows.insert(rows.index(read),blank)
+
+
 def handling(row, previous):
     text,verb=row['context'],row['verb']
     if verb=='记录' and re.search('加入量|抽提时间|总量|循环次数|加热设定',text):
@@ -101,8 +172,6 @@ def handling(row, previous):
     elif verb=='安装' and re.fullmatch(r'依次完成.+工位的安装。?',text):
         row.update(kind='流程控制')
     elif verb=='冷却' and re.search('冷却[、和]|冷却后',text):
-        row.update(kind='流程控制')
-    elif verb=='待识别操作' and re.match('保持.+直立，避免',text):
         row.update(kind='流程控制')
     elif verb=='暂存' and re.search('置于.+中暂存',text):
         row.update(kind='流程控制')

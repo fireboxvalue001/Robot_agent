@@ -37,8 +37,8 @@ for(const status of ['queued','running','failed','interrupted','disabled']) {
 }
 assert.equal(view.location(wf,['n']),'old');
 assert.throws(()=>view.definition(wf,{phases:[]}));
-const models={capability:'a',ordering:'b',visualization:'a'};
-assert.equal(view.variants('ablation',models).length,4);
+const models={decomposition:'a',capability:'a',ordering:'b',visualization:'a'};
+assert.equal(view.variants('ablation',models).length,5);
 assert.equal(view.variants('models',models).length,2);
 assert.throws(()=>view.variants('models',{capability:'a',ordering:'a',visualization:'a'}));
 console.log('Agent harness immutable diagram and experiment variants passed.');

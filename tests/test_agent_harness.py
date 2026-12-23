@@ -97,6 +97,51 @@ class AgentHarnessTests(unittest.TestCase):
     def context(self, wf=None):
         return self.service.context(RunRequest(task='test', workflow=wf or self.request.workflow))
 
+    def test_sentence_check_precedes_and_is_independent_of_c2(self):
+        from backend.workflow_docs import router as docs
+        from backend.workflow_docs.compose import review_snapshot
+        text='取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样。取合适(1g)样品于瓶中。'
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            flow=docs.analyze('样品处理','V001',{'S1-段1':'P01 取样','S1-段2':'操作：'+text},[])
+            plan=docs.compose(flow,[p['id'] for p in flow['phases']])
+            split=plan['sentence_parts']['P01.01']
+            self.assertEqual(len(split['actions']),4)
+            self.assertEqual(split['sample_reference'],'P01.02')
+            def run():
+                snapshot=review_snapshot(plan,None)
+                return self.run_job(RunRequest(task='逐句核对',workflow=snapshot))['result']['stages']
+            stages=run()
+            self.assertEqual(stages['decomposition']['output']['verdict'],'pass')
+            actions=split['actions']
+            for change,fragment in [(lambda rows:rows.pop(),'均匀'),
+                    (lambda rows:rows[0].update(temperatures=['60℃']),'70℃'),
+                    (lambda rows:rows.append(dict(verb='取样',action='取样',kind='动作')),'同一次')]:
+                split['actions']=copy.deepcopy(actions)
+                change(split['actions'])
+                stages=run()
+                result=stages['decomposition']['output']
+                self.assertEqual(result['verdict'],'fail')
+                self.assertIn(fragment,result['findings'][0]['description'])
+                self.assertEqual(stages['visualization']['status'],'completed')
+            forged=copy.deepcopy(plan['review_snapshot'])
+            forged['sentence_parts']['P01.01']['source']='替换原句'
+            with self.assertRaises(ValueError):
+                self.context(forged)
+
+    def test_decomposition_cannot_invent_choices_or_block_other_agents(self):
+        def invalid(g,profile,messages):
+            if messages[0]['content'].endswith('：decomposition'):
+                decision=decision_for(messages)
+                decision['decisions'][0]['choice_id']='invent'
+                return json.dumps(decision),{}
+            return fake_model(g,profile,messages)
+        record=self.run_job(model=invalid)
+        stages=record['result']['stages']
+        self.assertEqual(stages['decomposition']['status'],'failed')
+        self.assertEqual(stages['capability']['status'],'completed')
+        self.assertEqual(stages['visualization']['status'],'completed')
+        self.assertFalse(record['execution_allowed'])
+
     def test_document_harness_uses_applied_plan_and_current_amounts(self):
         from backend.workflow_docs import router as docs
         with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
@@ -107,6 +152,7 @@ class AgentHarnessTests(unittest.TestCase):
             result=self.run_job(request)
             self.assertEqual(result['status'],'completed',result['result'])
             self.assertEqual(result['result']['stages']['capability']['output']['verdict'],'fail')
+            self.assertEqual(result['result']['stages']['decomposition']['output']['verdict'],'pass')
             self.assertEqual(result['result']['stages']['ordering']['status'],'completed')
             views=result['result']['stages']['visualization']['output']['phases']
             self.assertTrue(views[0]['parameter_fields'])
@@ -177,6 +223,68 @@ class AgentHarnessTests(unittest.TestCase):
                     materialize(raw,contract,'ordering',context)
             self.assertFalse(plan['execution_allowed'])
 
+    def test_general_split_checks_scope_endpoint_and_observation(self):
+        from backend.agent_harness.decomposition import contract
+        parts = {
+            'S1': dict(source='分装三个样品。', actions=[], notes=['分装']),
+            'S2': dict(source='注入水至刻度线。', actions=[dict(verb='注入',action='注入水',kind='动作')]),
+            'S3': dict(source='检查接口是否完好、托架是否牢固。', actions=[dict(verb='检查',action='检查',kind='状态反馈')]),
+            'S4': dict(source='重复测量直至稳定。', actions=[dict(verb='测量',action='测量',kind='动作')]),
+        }
+        context = dict(workflow=dict(source_type='workflow_document',nodes=[],sentence_parts=parts))
+        self.assertTrue(all(q['errors'] for q in contract(context)['questions']))
+        parts['S1']['actions']=[dict(verb='分装',action='分装三个样品',kind='动作')]
+        parts['S2']['actions'].append(dict(verb='观察',action='查看液位',kind='视觉观察'))
+        parts['S3']['actions'][0]['criterion']='接口完好、托架牢固'
+        parts['S4']['feedback_required']=True
+        self.assertFalse(any(q['errors'] for q in contract(context)['questions']))
+        parts['S5']=dict(source='保持容器竖直。',actions=[],notes=['待识别操作'])
+        self.assertEqual([c['id'] for c in contract(context)['questions'][-1]['choices']],['unknown'])
+
+    def test_document_audit_rejects_invalid_pairs_and_keeps_model_suspicions_separate(self):
+        from backend.workflow_docs import router as docs
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            plan=docs.compose(self.order_fixture(),['P01','P02'])
+            context=self.context(plan['review_snapshot'])
+            contract=context['decision_contracts']['ordering']
+            raw=decision_for([{},dict(content=json.dumps(dict(decision_contract=contract)))])
+            decisions={d['question_id']:d for d in raw['decisions']}
+            for key in ('prior:P01','prior:P02'):
+                decisions[key].update(choice_id='independent')
+            pair=decisions['audit:reverse']
+            pair.update(choice_id='review',issue_ids=['P01','P02'])
+            output=materialize(raw,contract,'ordering',context)
+            self.assertEqual(output.verdict,'unknown')
+            self.assertIn('P02',output.findings[0].title)
+            for refs in ([],['P01'],['P02','P01'],['P01','X'],['P01','P01']):
+                pair.update(issue_ids=refs)
+                with self.assertRaises(ValueError):
+                    materialize(raw,contract,'ordering',context)
+
+    def test_document_checks_ignore_model_pass_and_preserve_preview(self):
+        from backend.agent_harness.document_audit import review
+        plan=dict(phases=[dict(id='A',source_phase='X',label='搅拌样品',subtitle='停止搅拌',source_title='处理'),
+                          dict(id='B',source_phase='X',label='设置参比',subtitle='设置参比',source_title='处理')],
+                  nodes=[dict(id='a',phase_id='A',operation_id='reader.read_absorbance'),
+                         dict(id='b',phase_id='B',operation_id='reader.set_blank')],
+                  sentence_parts={'X.03':dict(source='容器不得超装。',actions=[])})
+        before=copy.deepcopy(plan)
+        errors, pending=review(plan,'ordering',{'reverse':['A','B']})
+        self.assertEqual(len(errors),1)
+        self.assertFalse(pending)
+        self.assertEqual(errors[0]['step_ids'],['a','b'])
+        errors, pending=review(plan,'visualization',{'title':['A']})
+        self.assertEqual(len(errors),2)
+        self.assertFalse(pending)
+        self.assertEqual(plan,before)
+        plan['phases'].reverse()
+        self.assertFalse(review(plan,'ordering',{})[0])
+        for phase in plan['phases']:
+            phase['label']='操作容器'
+        pending=review(plan,'visualization',{'title':['A','B']})[1]
+        self.assertEqual(len(pending),1)
+        self.assertIn('A、B',pending[0]['description'])
+
     def test_document_identical_product_and_explicit_order_conflict(self):
         from backend.workflow_docs import router as docs
         with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
@@ -204,13 +312,13 @@ class AgentHarnessTests(unittest.TestCase):
         c = context or self.context()
         return response_for([{'content': '职责：' + role}, {'content': json.dumps(prompt_context(c, role, {}))}])
 
-    def test_three_stages_are_persisted_and_source_is_immutable(self):
+    def test_four_stages_are_persisted_and_source_is_immutable(self):
         before = copy.deepcopy(self.request.workflow)
         record = self.run_job()
         self.assertEqual(record['status'], 'completed')
         self.assertEqual(record['result']['conclusion'], 'pass')
-        self.assertEqual(record['result']['metrics']['model_calls'], 3)
-        self.assertEqual(record['result']['metrics']['completion_tokens'], 150)
+        self.assertEqual(record['result']['metrics']['model_calls'], 4)
+        self.assertEqual(record['result']['metrics']['completion_tokens'], 200)
         self.assertIsNone(record['result']['metrics']['accuracy'])
         self.assertFalse(record['execution_allowed'])
         self.assertEqual(before, self.request.workflow)
@@ -225,7 +333,7 @@ class AgentHarnessTests(unittest.TestCase):
         request = self.request.model_copy(update={'models': ModelSelection(ordering='alternate')})
         env = dict(os.environ)
         self.run_job(request, model)
-        self.assertEqual(calls, [(self.gateway.api_key, 'test-A'), (self.gateway.api_key, 'test-B'), (self.gateway.api_key, 'test-A')])
+        self.assertEqual(calls, [(self.gateway.api_key, name) for name in ['test-A','test-A','test-B','test-A']])
         self.assertEqual(dict(os.environ), env)
 
     def test_no_key_or_unregistered_model_fails_before_reservation(self):
@@ -285,7 +393,7 @@ class AgentHarnessTests(unittest.TestCase):
     def test_invalid_outputs_retry_bounded_without_baseline_fallback(self):
         record = self.run_job(model=lambda *args: ('not JSON', {}))
         self.assertEqual(record['status'], 'partial_failed')
-        self.assertEqual(record['result']['metrics']['model_calls'], 6)
+        self.assertEqual(record['result']['metrics']['model_calls'], 8)
         self.assertTrue(all(s['output'] is None for s in record['result']['stages'].values()))
         self.assertEqual(record['snapshot']['context']['workflow'], self.base)
 
@@ -298,7 +406,7 @@ class AgentHarnessTests(unittest.TestCase):
             return json.dumps(decision_for(messages)), {'provider_note': g.api_key}
         record = self.run_job(model=model)
         self.assertEqual(record['status'], 'completed')
-        self.assertEqual(record['result']['metrics']['model_calls'], 4)
+        self.assertEqual(record['result']['metrics']['model_calls'], 5)
         self.assertNotIn(self.gateway.api_key, json.dumps(record))
         self.assertIsNone(record['result']['metrics']['completion_tokens'])
 
@@ -338,7 +446,7 @@ class AgentHarnessTests(unittest.TestCase):
         request = self.request.model_copy(update={'disabled_agents': ['ordering']})
         record = self.run_job(request)
         self.assertEqual(record['result']['stages']['ordering']['status'], 'disabled')
-        self.assertEqual(record['result']['metrics']['model_calls'], 2)
+        self.assertEqual(record['result']['metrics']['model_calls'], 3)
         self.assertEqual(record['result']['conclusion'], 'unknown')
 
     def test_instrument_model_name_is_not_an_experimental_number(self):
@@ -452,7 +560,7 @@ class AgentHarnessTests(unittest.TestCase):
         self.assertEqual(stage['attempts'][0]['error_details'][0]['field'], 'coverage')
         self.assertEqual(record['result']['capability_check']['verdict'], 'pass')
         self.assertEqual(record['result']['stages']['visualization']['status'], 'completed')
-        self.assertEqual(record['result']['metrics']['model_calls'], 3)
+        self.assertEqual(record['result']['metrics']['model_calls'], 4)
 
     def test_restart_marks_incomplete_runs_interrupted_and_capacity_is_atomic(self):
         items = [run_item({}, {}) for _ in range(6)]
@@ -473,7 +581,7 @@ class AgentHarnessTests(unittest.TestCase):
             report = router.get_comparison(response['comparison_id'])
             self.assertEqual(report['status'], 'completed')
             self.assertEqual(len({r['context_sha256'] for r in report['rows']}), 1)
-            self.assertEqual([r['metrics']['model_calls'] for r in report['rows']], [3, 2])
+            self.assertEqual([r['metrics']['model_calls'] for r in report['rows']], [4, 3])
             parent = next(r for r in router.recent_runs()['items'] if r['kind'] == 'comparison')
             self.assertEqual(parent['status'], 'completed')
             self.assertFalse(router.status()['execution_allowed'])

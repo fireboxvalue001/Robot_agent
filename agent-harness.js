@@ -19,6 +19,20 @@ globalThis.AgentHarnessView = Object.freeze({
     const phases = new Set(workflow.nodes.filter(n=>stepIds.includes(n.id)).map(n=>n.phase_id));
     return workflow.phases.filter(p=>phases.has(p.id)).map(p=>p.label).join('、') || '整体流程';
   },
+  splitSummary(workflow, output) {
+    if (!workflow.sentence_parts || !output) return '';
+    const esc=AgentHarnessView.escape;
+    const checks=new Map(output.checks.map(c=>[c.rule_id,c]));
+    return '<details><summary>逐句查看原文和切分结果</summary>'+
+      Object.entries(workflow.sentence_parts).map(([id,s])=>{
+        const check=checks.get('source:'+id);
+        const parts=[...(s.prerequisites||[]).map(p=>'前提：'+esc(p)),
+          ...s.actions.map(a=>esc([a.action,...(a.temperatures||[])].join(' ')))];
+        return '<p><strong>'+esc(id)+' · '+esc(AgentHarnessView.label(check?.verdict))+'</strong><br>'+
+          esc(s.source)+'</p><ol>'+parts.map(v=>'<li>'+v+'</li>').join('')+'</ol>'+
+          (s.sample_reference?'<p>取样明细见 '+esc(s.sample_reference)+'，不重复取样。</p>':'');
+      }).join('')+'</details>';
+  },
   capabilitySummary(check, workflow) {
     if (!check) return '';
     const esc = AgentHarnessView.escape;
@@ -40,11 +54,11 @@ globalThis.AgentHarnessView = Object.freeze({
     return copy;
   },
   variants(mode, models) {
-    if (mode === 'ablation') return [{label:'完整三智能体',models,disabled_agents:[]},
-      ...['capability','ordering','visualization'].map(role=>({label:`移除${role}`,models,disabled_agents:[role]}))];
+    if (mode === 'ablation') return [{label:'完整四智能体',models,disabled_agents:[]},
+      ...['decomposition','capability','ordering','visualization'].map(role=>({label:`移除${role}`,models,disabled_agents:[role]}))];
     const names = [...new Set(Object.values(models))];
     if (names.length < 2) throw new Error('模型替换实验至少需要选择两个不同的服务端模型配置。');
-    return names.map(name=>({label:`整链模型：${name}`,models:{capability:name,ordering:name,visualization:name},disabled_agents:[]}));
+    return names.map(name=>({label:`整链模型：${name}`,models:{decomposition:name,capability:name,ordering:name,visualization:name},disabled_agents:[]}));
   }
 });
 
@@ -52,14 +66,14 @@ globalThis.AgentHarnessView = Object.freeze({
   const header = document.querySelector('.flow-panel .section-title');
   if (!header) return;
   const esc = AgentHarnessView.escape;
-  const roles = {capability:'前置能力检查',ordering:'时序与规则检查',visualization:'可视化处理'};
+  const roles = {decomposition:'分解前后一致性校验',capability:'元操作能力库检查',ordering:'时序与规则检查',visualization:'流程图检查'};
   const button = document.createElement('button');
   button.type = 'button'; button.id = 'agent-harness-open'; button.className = 'button compact';
-  button.textContent = '三智能体对比（实验）'; header.append(button);
+  button.textContent = '四智能体对比（实验）'; header.append(button);
   const dialog = document.createElement('dialog');
   dialog.id = 'agent-harness'; dialog.setAttribute('aria-labelledby','agent-harness-title');
-  dialog.innerHTML = `<header><div><h2 id="agent-harness-title">三智能体审查与对比</h2><p>仅审查规划逻辑，不替换原编排，不执行设备。参数未填完也能审查和画图；当前任务的参数可点击定位，历史任务只读。</p></div><form method="dialog"><button class="button" aria-label="关闭智能体对比">关闭</button></form></header>
-    <div class="harness-config"><label>实验方式<select id="harness-mode"><option value="single">单次三智能体审查</option><option value="ablation">组件消融：完整链路与分别移除一个智能体</option><option value="models">模型替换：所选不同模型分别运行整链</option></select></label>
+  dialog.innerHTML = `<header><div><h2 id="agent-harness-title">四智能体审查与对比</h2><p>仅审查规划逻辑，不替换原编排，不执行设备。参数未填完也能审查和画图；当前任务的参数可点击定位，历史任务只读。</p></div><form method="dialog"><button class="button" aria-label="关闭智能体对比">关闭</button></form></header>
+    <div class="harness-config"><label>实验方式<select id="harness-mode"><option value="single">单次四智能体审查</option><option value="ablation">组件消融：完整链路与分别移除一个智能体</option><option value="models">模型替换：所选不同模型分别运行整链</option></select></label>
     ${Object.entries(roles).map(([role,label])=>`<label>${label}模型<select data-harness-model="${role}"></select></label>`).join('')}</div>
     <p id="harness-config-note" role="status"></p><div class="harness-actions"><button id="harness-start" class="button primary" type="button">审查当前流程</button><button id="harness-retry" class="button" type="button">刷新当前记录</button><button id="harness-download" class="button" type="button" disabled>下载完整实验JSON</button></div>
     <p id="harness-status" role="status"></p><details><summary>最近实验记录</summary><div id="harness-history"></div></details><div id="harness-result"></div>`;
@@ -99,12 +113,13 @@ globalThis.AgentHarnessView = Object.freeze({
   function renderRun(data) {
     const context = data.snapshot.context, result = data.result;
     const checks = context.hard_checks;
-    const stages = Object.entries(roles).map(([role,label]) => {
+    const stages = Object.entries(roles).filter(([role])=>role!=='decomposition'||['1.3.0','1.4.0'].includes(context.prompt_version)||result.stages[role]).map(([role,label]) => {
       const stage = result.stages[role];
       const output = stage?.output;
-      const legacy = context.prompt_version !== '1.2.0';
+      const legacy = !['1.2.0','1.3.0','1.4.0'].includes(context.prompt_version);
       const findings = (output?.findings || []).filter(f=>!(role==='capability'&&result.capability_check&&f.category==='capability'));
-      const capability = role==='capability' ? AgentHarnessView.capabilitySummary(result.capability_check,context.workflow) : '';
+      const capability = role==='capability' ? AgentHarnessView.capabilitySummary(result.capability_check,context.workflow) :
+        role==='decomposition' ? AgentHarnessView.splitSummary(context.workflow,output) : '';
       const items = findings.map(f=>`<li><strong>${esc(f.title)}</strong><p><b>所在步骤：</b>${esc(AgentHarnessView.location(context.workflow,f.step_ids))}</p><p><b>问题：</b>${esc(f.description)}</p><p><b>建议：</b>${esc(f.suggestion)}</p></li>`).join('');
       return `<section><h3>${esc(label)}：${esc(AgentHarnessView.label(stage?.status))}</h3>${capability}${output ? `<b class="harness-verdict-${esc(output.verdict)}">${esc(role==='ordering' && context.workflow.source_type==='workflow_document' && output.verdict==='unknown'?'依据不足，需核对':AgentHarnessView.label(output.verdict))}</b><p>${legacy ? '此记录使用旧版审查范围；请重新审查，查看简化后的检查结果。' : esc(role==='ordering' && context.workflow.source_type==='workflow_document'?output.summary:output.summary.slice(0,180))}</p>${items?`<ol class="harness-findings">${items}</ol>`:!legacy&&role==='ordering'?'<p>没有额外列出的规划问题。参数待填及设备接入不在本项检查范围内。</p>':''}` : stage?.error ? `<p class="harness-error">本项处理未完成：${esc(stage.error)}</p><p>其他智能体继续处理；这不是能力库缺项的判断。</p>` : '<p>尚未完成，或本实验组未启用。</p>'}<details><summary>展开规则与技术记录</summary><pre>${esc(JSON.stringify(stage||{},null,2))}</pre></details></section>`;
     }).join('');
@@ -114,7 +129,7 @@ globalThis.AgentHarnessView = Object.freeze({
     const baseline=doc ? DocumentDraft.graph(context.workflow,new Map(),live) : renderConfiguredWorkflow(context.workflow);
     let candidate = `<p role="status">${esc(AgentHarnessView.pendingVisualization(visualizationStatus))}</p>`;
     if (result.stages.visualization?.status === 'completed') {
-      const findings = ['capability','ordering'].flatMap(role=>result.stages[role]?.output?.findings||[]);
+      const findings = ['decomposition','capability','ordering'].flatMap(role=>result.stages[role]?.output?.findings||[]);
       const view=AgentHarnessView.definition(context.workflow,result.stages.visualization.output,findings);
       candidate = doc ? DocumentDraft.graph(view,new Map(view.phases.map(p=>[p.id,p.diagram])),live) : renderConfiguredWorkflow(view);
     }

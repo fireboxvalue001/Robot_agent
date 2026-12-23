@@ -3,6 +3,7 @@ const DocumentDraft = (() => {
   let activePhase, draft, pending = new Map();
   // Both C3 panels use document headings; calls and parameter links retain their substep IDs.
   const groups=new Map(), groupByStep=new Map();
+  const collapsed=new Set();
   function groupSteps(phases,groups,groupByStep){
     groups.clear();
     groupByStep.clear();
@@ -43,6 +44,7 @@ const DocumentDraft = (() => {
     plan.clarifications=plan.clarifications.filter(c=>plan.parameters[c.field].value==null);
     draft=plan;
     groupSteps(plan.phases,groups,groupByStep);
+    collapsed.clear();
     activePhase=groups.keys().next().value;
     pending.clear();
     const titles=[...groups.values()].slice(0,10).map(p=>p.label.replace(/[。；]$/,""));
@@ -64,6 +66,7 @@ const DocumentDraft = (() => {
     for(const step of steps){
       const n=nodes.get(step.id);
       step.phaseId=groupByStep.get(n.phase_id);
+      step.documentStepId=n.display_step_id || n.step_id;
       step.documentStage=groups.get(step.phaseId).label;
       step.documentSource=n;
       step.source="流程文档 "+plan.version;
@@ -73,6 +76,8 @@ const DocumentDraft = (() => {
   function place(step,target,selected){
     const phase=target?.phaseId || selected || activePhase;
     step.phaseId=phase;
+    step.documentStepId=step.documentSource?.display_step_id || step.documentSource?.step_id || target?.documentStepId ||
+      groups.get(phase).steps.at(-1).document_step_id;
     step.documentStage=groups.get(phase).label;
     const index=workflow.indexOf(step);
     workflow.splice(index,1);
@@ -202,6 +207,7 @@ const DocumentDraft = (() => {
     for(const el of list) el.classList.toggle("doc-selected",el.dataset.docPhase===id);
     const target=Array.from(list).find(el=>el.dataset.docPhase===id && el.classList.contains(toCards?"doc-group":"doc-node"));
     if(target){
+      if(toCards) target.querySelector("details").open=true;
       if(!toCards) $("reasoning-trace").closest("details").open=true;
       target.scrollIntoView({block:"center"});
     }
@@ -210,14 +216,9 @@ const DocumentDraft = (() => {
     const agents=draft.agents;
     const visual=agents?.visualization;
     const modified=conditionalEditorDirty || draft.parametersChanged;
-    const views=new Map((visual?.output?.phases||[]).map(p=>[p.phase_id,p]));
-    decision.textContent=modified?"文档步骤 · 编排已修改":visual?(visual.output?"智能体 · 文档草案":"智能体图未生成"):"文档步骤预览";
+    decision.textContent=modified?"文档步骤 · 编排已修改":visual&&!visual.output?"文档步骤预览 · 流程图检查未完成":"文档步骤预览";
     decision.className="trace-decision pending";
-    if(visual && !visual.output){
-      container.innerHTML='<p class="doc-warning">可视化审查未完成。下方保留已匹配卡片，可重新应用文档或明确选择本地整理。</p>';
-      return;
-    }
-    container.innerHTML=graph(draft,views,true);
+    container.innerHTML=graph(draft,new Map(),true);
     for(const el of container.querySelectorAll(".doc-node")) el.onclick=e=>{
       if(!e.target.closest(".doc-jump")) select(el.dataset.docPhase,true);
     };
@@ -248,10 +249,10 @@ const DocumentDraft = (() => {
   function cards(v){
     const panel=$("semantic-flow");
     const notices=[draft.matching_notice,...(orderReview()?[]:draft.ordering)].filter(Boolean);
-    const roles={capability:"能力检查",ordering:"时序检查",visualization:"流程图"};
+    const roles={decomposition:"分解前后一致性校验",capability:"能力检查",ordering:"时序检查",visualization:"流程图检查"};
     for(const [key,agent] of Object.entries(draft.agents||{})){
       if(agent.error) notices.push(roles[key]+"："+agent.error);
-      if(!conditionalEditorDirty && !draft.parametersChanged && key==="ordering")
+      if(!conditionalEditorDirty && !draft.parametersChanged && ["decomposition","ordering"].includes(key))
         for(const finding of agent.output?.findings||[]) if(finding.category!=="scope") notices.push(finding.description);
     }
     if(notices.length){
@@ -262,19 +263,61 @@ const DocumentDraft = (() => {
     }
     const cardsById=new Map(Array.from(panel.querySelectorAll(".flow-card"),el=>[el.dataset.stepId,el]));
     const rank=new Map(draft.nodes.map((n,i)=>[n.id,i]));
+    function branch(parent,key,title,css){
+      const item=document.createElement("li");
+      item.className=css;
+      const details=document.createElement("details");
+      const head=document.createElement("summary");
+      head.textContent=title;
+      const list=document.createElement("ol");
+      details.open=!collapsed.has(key);
+      details.ontoggle=()=>{
+        if(details.isConnected) details.open?collapsed.delete(key):collapsed.add(key);
+      };
+      details.append(head,list);
+      item.append(details);
+      parent.append(item);
+      return {item,head,list};
+    }
+    const references=new Map(draft.nodes.filter(n=>n.sample_step_id).map(n=>[n.step_id,n.sample_step_id]));
     for(const p of groups.values()){
-      const group=document.createElement("li");
-      group.className="doc-group";
+      const {item:group,head,list}=branch(panel,p.id,p.id+"　"+p.label,"doc-group");
       group.dataset.docPhase=p.id;
-      group.innerHTML='<button class="text-button">'+esc(p.id+"　"+p.label)+'</button>';
-      group.querySelector("button").onclick=()=>select(p.id,false);
-      panel.append(group);
+      const locate=document.createElement("button");
+      locate.className="text-button";
+      locate.textContent="定位流程图";
+      locate.onclick=e=>{e.preventDefault();select(p.id,false);};
+      head.append(locate);
       const steps=workflow.filter(s=>s.phaseId===p.id);
-      for(const [index,step] of steps.entries()){
+      const branches=new Map();
+      function section(id){
+        if(!branches.has(id)){
+          const parts=p.steps.filter(s=>s.document_step_id===id);
+          const title=parts.map(s=>s.subtitle||s.label).join("；")||draft.source_steps[id]?.text||"补充操作";
+          const node=branch(list,p.id+":"+id,id+"　"+title,"doc-substep");
+          node.item.dataset.docStep=id;
+          node.count=0;
+          branches.set(id,node);
+        }
+        return branches.get(id);
+      }
+      for(const s of p.steps) section(s.document_step_id);
+      for(const n of draft.nodes){
+        if(groupByStep.get(n.phase_id)!==p.id || (!n.control && !n.criteria)) continue;
+        const list=section(n.step_id).list;
+        for(const label of n.criteria || [n.control.text]){
+          const item=document.createElement("li");
+          item.className="flow-meta";
+          item.textContent=(n.criteria?"判断条件：":"流程要求：")+label;
+          list.append(item);
+        }
+      }
+      for(const step of steps){
+        const node=section(step.documentStepId);
         const card=cardsById.get(step.id);
         card.dataset.docPhase=p.id;
-        card.querySelector(".flow-index").textContent=p.id+"."+String(index+1).padStart(2,"0");
-        card.onclick=e=>{if(!e.target.closest("button,summary,details")) select(p.id,false);};
+        card.querySelector(".flow-index").textContent=step.documentStepId+"."+String(++node.count).padStart(2,"0");
+        card.onclick=e=>{if(!e.target.closest("button,summary,.flow-main details")) select(p.id,false);};
         if(step.documentSource){
           const n=step.documentSource;
           card.querySelector(".flow-main").insertAdjacentHTML("beforeend",'<details><summary>文档依据 · '+esc(n.step_id)+'</summary>'+esc(n.context)+'</details>');
@@ -286,7 +329,7 @@ const DocumentDraft = (() => {
             card.querySelector(".flow-main").append(edit);
           }
         }
-        panel.append(card);
+        node.list.append(card);
       }
       for(const n of [...v.missing,...v.removed].filter(n=>groupByStep.get(n.phase_id)===p.id)){
         const gap=document.createElement("li");
@@ -308,9 +351,24 @@ const DocumentDraft = (() => {
           button.onclick=()=>restore(n);
         }
         gap.querySelector(".flow-main").append(button);
-        const next=steps.find(s=>s.documentSource && rank.get(s.id)>rank.get(n.id));
+        const next=steps.find(s=>s.documentStepId===n.step_id && s.documentSource && rank.get(s.id)>rank.get(n.id));
         const before=next && cardsById.get(next.id);
-        if(before) before.before(gap); else panel.append(gap);
+        if(before) before.before(gap); else section(n.step_id).list.append(gap);
+      }
+      for(const [id,node] of branches){
+        const dest=references.get(id);
+        if(dest && branches.has(dest)){
+          const link=document.createElement("button");
+          link.className="text-button";
+          link.textContent="取样：见 "+dest+"（仅取一次）";
+          link.onclick=()=>{
+            const target=branches.get(dest).head;
+            target.parentElement.open=true;
+            target.focus();
+            target.scrollIntoView({block:"center"});
+          };
+          node.list.after(link);
+        }else if(!node.list.children.length) node.item.remove();
       }
     }
   }

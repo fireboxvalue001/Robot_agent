@@ -1411,6 +1411,7 @@ function moveWorkflowStep(id, targetId) {
   if (isDocumentPlan()) {
     const target = workflow.find(step=>step.id===targetId);
     moved.phaseId = target.phaseId;
+    moved.documentStepId = target.documentStepId;
     moved.documentStage = target.documentStage;
   }
   invalidateReasoningTrace("已调整卡片顺序，自动检查先后条件与数据依赖。");

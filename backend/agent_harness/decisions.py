@@ -7,7 +7,7 @@ from ..planner.types import StrictModel
 from .checks import capability_inventory, phase_user_parameters
 from .contracts import AgentResponse, MAX_DOCUMENT_STEPS
 from .knowledge import assigned_rules
-from . import document_order
+from . import decomposition, document_order, document_audit
 
 
 MAX_ISSUE_IDS = 1000  # Same upper bound as workflow nodes and report findings.
@@ -26,7 +26,7 @@ class ViewSelection(StrictModel):
 
 
 class DecisionOutput(StrictModel):
-    decisions: list[Selection] = Field(min_length=1, max_length=200)  # 100 rules + 100 document phases
+    decisions: list[Selection] = Field(min_length=1, max_length=1000)
     views: list[ViewSelection] = Field(default_factory=list, max_length=MAX_DOCUMENT_STEPS)
 
 
@@ -49,6 +49,8 @@ ISSUE_TEXT = {
 
 
 def contracts(context, role):
+    if role=='decomposition':
+        return decomposition.contract(context)
     inventory = capability_inventory(context)
     issues = []
     if role == 'capability':
@@ -101,6 +103,11 @@ def contracts(context, role):
         notice += ('若有 prior: 问题，结合 order_evidence、phase_steps 及适用知识推断必要前序。'
                    '区分初始材料和步骤产出。不能仅因相邻、共用设备或未注明前序就判定依赖。'
                    'depends 必须在 issue_ids 中列出必要前序编号，其他选项留空。无法判断选 unknown。')
+    if role in document_audit.TOPICS and context['workflow'].get('source_type')=='workflow_document':
+        questions.extend(document_audit.questions(context['workflow'],role))
+        notice += ('逐步检查 audit: 各项，review 时用图中步骤编号定位，原句编号仅用于查证。'
+                   '忽略其他角色的结论，不推测外部操作。顺序问题按使用步骤、后续来源成对列出。'
+                   'feedback_steps 是有反馈判断的原句。原句提供结束条件且有反馈时，不因预览没画回路报错。')
     return {'questions': questions, 'issues': issues, 'views': views,
             'parameter_markers': phase_user_parameters(context['workflow']),
             'notice': notice}
@@ -130,7 +137,10 @@ def materialize(raw, contract, role, context):
     questions = {q['id']: q for q in contract['questions']}
     if len(selection.decisions) != len(questions) or {d.question_id for d in selection.decisions} != set(questions):
         raise ValueError('必须逐项选择已给出的判断项，不能增加、遗漏或重复')
+    if role=='decomposition':
+        return decomposition.report(selection,contract)
     checks, selected_issues, prior = [], set(), {}
+    audits = {}
     for choice in selection.decisions:
         question = questions[choice.question_id]
         if len(choice.issue_ids) != len(set(choice.issue_ids)):
@@ -138,6 +148,11 @@ def materialize(raw, contract, role, context):
         options = {c['id']: c['label'] for c in question['choices']}
         if choice.choice_id not in options or not set(choice.issue_ids) <= set(question['allowed_issue_ids']):
             raise ValueError('判断结论或问题编号不在程序给定的有限选项中')
+        if 'topic' in question:
+            if (choice.choice_id == 'review') != bool(choice.issue_ids):
+                raise ValueError('需核对时必须选择具体步骤，通过时不能附带步骤')
+            audits[question['topic']] = choice.issue_ids
+            continue
         if 'target' in question:
             if (choice.choice_id == 'depends') != bool(choice.issue_ids):
                 raise ValueError('只有选择依赖其他步骤时才必须列出前序编号')
@@ -160,6 +175,11 @@ def materialize(raw, contract, role, context):
         conflicts = [i['finding'] for i in context['hard_checks']['issues'] if i['code']=='DOCUMENT_ORDER']
         pending, inferred = document_order.assess(context['workflow'],prior)
         findings = conflicts + pending + findings
+        unknown = unknown or bool(pending)
+    if audits:
+        errors, pending = document_audit.review(context['workflow'],role,audits)
+        conflicts.extend(errors)
+        findings = errors + findings + pending
         unknown = unknown or bool(pending)
     coverage, phases = [], []
     if role == 'capability':
@@ -187,6 +207,8 @@ def materialize(raw, contract, role, context):
                    '未发现明确的顺序错误，部分信息不足以判断。' if unknown else '未发现步骤顺序冲突。')
         if inferred:
             summary += ' 根据步骤内容推断：' + '；'.join(inferred[:8])[:800] + ('等。' if len(inferred)>8 else '。')
+    if role=='visualization' and audits:
+        summary = f'已生成预览。发现 {len(conflicts)} 处明确差异，另有 {len(findings)-len(conflicts)} 处需核对。'
     try:
         return AgentResponse.model_validate({'verdict': verdict, 'summary': summary, 'checks': checks,
             'coverage': coverage, 'phases': phases, 'findings': findings, 'recommendations': []})

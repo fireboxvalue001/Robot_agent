@@ -15,7 +15,7 @@
         <p>向 <span class="provider"></span> 发送指定关键词，留空时使用实验名称和相关仪器、方法术语。搜索服务不接收原文。选用模型后，会根据网页标题和摘要筛选资料。</p>
       </div>
       <label hidden>管理员令牌<input type="password" autocomplete="off"></label>
-      <p>支持 Word、PDF、TXT、Markdown。扫描件需配置 OCR。每次生成保存为新版本。选择模型后，生成及应用时会向该服务发送相关步骤、条件和候选操作，应用时另做三项智能审查。</p>
+      <p>支持 Word、PDF、TXT、Markdown。扫描件需配置 OCR。每次生成保存为新版本。选择模型后，生成及应用时会向该服务发送步骤原文、条件和候选操作，应用时另做四项智能审查。</p>
       <button type="submit">生成流程草案</button> <button type="button" class="history">查看此实验的历史版本</button>
     </form>
     <p role="status"></p><section></section>`;
@@ -158,7 +158,7 @@
       const snapshot=DocumentDraft.beforeApply();
       if(!snapshot) return;
       const profile=form.elements.profile.value;
-      status.textContent=profile?"正在匹配元操作并进行三项智能审查…":"正在按文档顺序匹配元操作…";
+      status.textContent=profile?"正在匹配元操作并进行四项智能审查…":"正在按文档顺序匹配元操作…";
       const plan=await request("compose"+query,{order,profile});
       if(!dialog.open) return;
       await reloadManualCatalog();

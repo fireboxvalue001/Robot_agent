@@ -69,6 +69,13 @@
 .doc-arrow::before {height:100%;width:2px;background:currentColor}
 .doc-arrow::after {bottom:0;border:6px solid transparent;border-top:11px solid currentColor;border-bottom:0}
 .doc-group {padding:7px;border-bottom:1px solid #405878;list-style:none}
+.doc-group ol {list-style:none;margin:6px 0 0 6px;padding:0 0 0 12px;border-left:1px solid #405878;display:grid;gap:8px}
+.doc-group li {min-width:0}
+.doc-group details>summary {cursor:pointer;overflow-wrap:anywhere}
+.doc-group>details>summary {color:#c7ddff;font-size:16px;font-weight:700}
+.doc-group>details>summary button {margin-left:12px}
+.doc-substep>details>summary {color:#abcdf9;padding:5px 0}
+@media(max-width:650px){.doc-group ol{padding-left:5px;margin-left:0}.doc-substep .flow-card{flex-wrap:wrap}}
 .flow-list .flow-card.doc-gap {border:1px solid #ffc550;background:#29231a;color:#ffdc91;cursor:default;overflow-wrap:anywhere}
 .doc-gap .flow-index {background:#805411;color:#ffe8b6}
 .doc-gap .flow-main .flow-meta,.doc-gap-label {color:#ffdc91}
