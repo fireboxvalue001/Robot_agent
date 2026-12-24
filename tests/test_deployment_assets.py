@@ -9,6 +9,7 @@ import unittest
 import urllib.error
 import urllib.request
 
+from backend.version import PROJECT_VERSION
 from deploy.probe import verify
 
 
@@ -16,6 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DeploymentAssetTests(unittest.TestCase):
+    def test_project_version_matches_readme(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"项目版本：`{PROJECT_VERSION}`", readme)
+
     def test_staging_is_loopback_only_and_mqtt_is_forced_off(self):
         config = json.loads((ROOT / "deploy/compose.json").read_text(encoding="utf-8"))
         app = config["services"]["app"]
@@ -80,6 +85,10 @@ class DeploymentAssetTests(unittest.TestCase):
                     time.sleep(0.1)
             self.assertEqual(result["status"], "passed")
             self.assertEqual(result["operations"], 136)
+            for path in ("/api/health", "/openapi.json"):
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+                    payload = json.load(response)
+                    self.assertEqual(payload.get("info", payload)["version"], PROJECT_VERSION)
             for path, policy in [("/", "no-store"), ("/app.js?v=65", "no-cache"),
                                  ("/extraction-flow.js?v=15", "no-cache"),
                                  ("/data/meta-operations.json", "no-store")]:
@@ -87,6 +96,7 @@ class DeploymentAssetTests(unittest.TestCase):
                     self.assertIn(policy, response.headers.get("Cache-Control", ""), path)
                     if path == "/":
                         html = response.read().decode("utf-8")
+                        self.assertIn(f'class="version">v{PROJECT_VERSION}</span>', html)
                         self.assertIn("app.js?v=79", html)
                         self.assertIn("document-draft.js?v=13", html)
                         self.assertIn("workflow-docs.css?v=10", html)

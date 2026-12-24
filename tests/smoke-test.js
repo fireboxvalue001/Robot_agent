@@ -655,7 +655,7 @@ setTimeout(async () => {
   assert(lastLocalSemanticRequest.parameters.operations[0].arguments.sourceObject.objectId === "bottle_1", "clarification should retain the local object binding");
   assert(semantic.innerHTML.includes("容器间定量移液"), "local volume clarification should regenerate the operation chain");
 
-  console.log("v0.3.0 MQTT preprocessing and planning smoke test passed");
+  console.log("MQTT preprocessing and planning smoke test passed");
 }, 50);
 
 function assert(condition, message) {

@@ -29,6 +29,7 @@ from .llm_config_router import router as llm_config_router
 from .planning_service import plan_natural_language
 from .local_semantic_adapter import resolve_local_semantic
 from .planner.router import planner_runtime_status, router as planner_router
+from .version import PROJECT_VERSION
 from .realtime_asr_service import (
     RealtimeAsrConfigurationError,
     build_realtime_asr_url,
@@ -78,7 +79,7 @@ async def lifespan(application: FastAPI):
     mqtt_service.stop()
 
 
-app = FastAPI(title="VD10 Visual Workflow with ASR and MQTT", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="VD10 Visual Workflow with ASR and MQTT", version=PROJECT_VERSION, lifespan=lifespan)
 app.add_middleware(RequestConnectionMiddleware)
 app.include_router(llm_config_router)
 app.include_router(planner_router)
@@ -134,6 +135,7 @@ def capability_snapshot(path: Path, item_key: str) -> dict:
 def health_check() -> dict:
     return {
         "status": "ok",
+        "version": PROJECT_VERSION,
         "asr": {
             "provider": "tencent_cloud",
             "configured": bool(
