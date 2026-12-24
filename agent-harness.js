@@ -36,8 +36,11 @@ globalThis.AgentHarnessView = Object.freeze({
   capabilitySummary(check, workflow) {
     if (!check) return '';
     const esc = AgentHarnessView.escape;
-    if (!check.missing_operations.length) return '<p class="harness-capability-check">能力库核对：本次编排的操作均可在能力库中找到，未发现缺失能力。模型调用或报告处理失败不等于缺少能力。</p>';
-    return `<div class="harness-capability-check"><p class="harness-error">能力库核对：以下操作未找到可用能力：</p><ol>${check.missing_operations.map(op=>`<li><strong>${esc(op.name)}</strong><p>所在步骤：${esc(AgentHarnessView.location(workflow,op.step_ids))}</p><p>${esc(op.reason)}</p><p>请确认已有同用途操作；确需新增时，经用户批准后再加入能力库。</p></li>`).join('')}</ol></div>`;
+    const uncovered = check.uncovered_actions || [];
+    const gaps = uncovered.length ? `<div class="harness-capability-check"><p class="harness-error">尚未编排的动作（${uncovered.length}）</p><ol>${uncovered.map(a=>
+      `<li><strong>${esc(a.step)} · ${esc(a.name)}</strong><p>${esc(a.reason)}</p></li>`).join('')}</ol></div>` : '';
+    if (!check.missing_operations.length) return gaps || '<p class="harness-capability-check">能力库核对：本次编排的操作均可在能力库中找到，未发现缺失能力。模型调用或报告处理失败不等于缺少能力。</p>';
+    return gaps + `<div class="harness-capability-check"><p class="harness-error">能力库核对：以下操作未找到可用能力：</p><ol>${check.missing_operations.map(op=>`<li><strong>${esc(op.name)}</strong><p>所在步骤：${esc(AgentHarnessView.location(workflow,op.step_ids))}</p><p>${esc(op.reason)}</p><p>请确认已有同用途操作；确需新增时，经用户批准后再加入能力库。</p></li>`).join('')}</ol></div>`;
   },
   definition(workflow, output, findings = []) {
     const copy = JSON.parse(JSON.stringify(workflow));

@@ -10,7 +10,7 @@ from ..manual_import import published
 from .structure import annotate, normalize, MISSING
 from .research import research
 from .files import equipment_function
-from .wording import presentation, reading
+from .wording import presentation, prepares_controls, reading
 from .layout import FIELD, FIELDS, NUMBERED, assign_field, embedded_rows, make_row, phase, phase_heading, table_rows
 
 VERBS = {
@@ -213,7 +213,7 @@ def phases_from(blocks, questions, notices):
     return phases, equipment, materials
 
 
-def organize_steps(phases,huajiao):
+def organize_steps(phases):
     """Group source clauses, keeping conditionals and parentheticals with their actions."""
     for p in phases:
         if not p['instructions']:
@@ -224,8 +224,8 @@ def organize_steps(phases,huajiao):
             continue
         instruction = p['instructions'][0]
         text = instruction['text']
-        if huajiao and '标准液' in text and '空白对照' in text:
-            p['title']='准备已知浓度的对照液和空白对照'
+        if prepares_controls(text) and not GUARDED.search(text):
+            p['title']='配制标准液和空白对照液'
         elif '绘制标准曲线' in text:
             p['title']='建立浓度与吸光度的对应关系'
         elif '带入标准曲线' in text and '含量' in text:
@@ -439,7 +439,7 @@ def analyze(name, version, blocks, sources, profile='', online=False, keyword=''
     notices = []
     phases, equipment, materials = phases_from(blocks, questions, notices)
     huajiao='花椒' in name and '麻度' in name and '甲醇' in ''.join(blocks.values())
-    organize_steps(phases,huajiao)
+    organize_steps(phases)
     logs = normalize(phases,profile,questions)
     catalog = inventory()
     actions = split_steps(phases, catalog, questions)

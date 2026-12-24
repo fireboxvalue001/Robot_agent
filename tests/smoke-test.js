@@ -258,7 +258,7 @@ setTimeout(async () => {
   const parseButton = elements.get("parse-intent");
   const defaultText = elements.get("intent-input").value;
 
-  assert(elements.get("operation-count").textContent === "135 项", "the interface should show single actions and compatibility entries");
+  assert(elements.get("operation-count").textContent === "136 项", "the interface should show single actions and compatibility entries");
   for (const name of ["捣碎罐（配捣棒）", "抽水泵", "微波炉", "触控屏", "持捣棒单次捣压样品", "机械臂单次点击触控屏"]) {
     assert(elements.get("operation-library").innerHTML.includes(name), `apparatus must be visible: ${name}`);
   }

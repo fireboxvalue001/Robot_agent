@@ -54,6 +54,10 @@ def contracts(context, role):
     inventory = capability_inventory(context)
     issues = []
     if role == 'capability':
+        for i, action in enumerate(inventory['uncovered_actions']):
+            issues.append(dict(id=f'unbound_{i}',category='capability',step_ids=action['step_ids'],
+                title=action['step']+' 动作尚未编排',description='“'+action['name']+'”未对应到元操作。',
+                suggestion=action['reason']))
         for call in inventory['calls']:
             if not call['found']:
                 issues.append({'id': 'missing_' + call['step_id'], 'category': 'capability',
@@ -71,7 +75,7 @@ def contracts(context, role):
     questions = []
     for rule in assigned_rules(context['knowledge'], role):
         if role == 'capability':
-            choices = [{'id': inventory['verdict'], 'label': '全部动作均已登记' if inventory['verdict'] == 'pass' else '存在未登记或停用的动作'}]
+            choices = [{'id': inventory['verdict'], 'label': '全部动作均已覆盖' if inventory['verdict'] == 'pass' else '存在尚未编排或没有可用元操作的动作'}]
         else:
             choices = [{'id': 'pass', 'label': '当前规划符合本项约束'},
                        {'id': 'unknown', 'label': '所给知识不足以判定本项的适用性'}]
@@ -164,7 +168,8 @@ def materialize(raw, contract, role, context):
             raise ValueError('只有发现问题时才可引用问题项')
         selected_issues.update(choice.issue_ids)
         checks.append({'rule_id': choice.question_id, 'verdict': choice.choice_id, 'step_ids': [], 'note': options[choice.choice_id]})
-    findings = [{k: v for k, v in issue.items() if k != 'id'} for issue in contract['issues'] if issue['id'] in selected_issues]
+    findings = [{k: v for k, v in issue.items() if k != 'id'} for issue in contract['issues']
+                if role=='capability' or issue['id'] in selected_issues]
     unknown = any(c['verdict'] == 'unknown' for c in checks)
     if unknown:
         findings.append({'category': 'scope', 'step_ids': [], 'title': '有知识条目的适用范围需核对',
@@ -199,7 +204,7 @@ def materialize(raw, contract, role, context):
         phases.append({'phase_id': view.phase_id, 'title': titles[view.title_choice], 'subtitle': subtitles[view.subtitle_choice],
                        'parameter_fields': contract['parameter_markers'][view.phase_id]})
     verdict = 'fail' if conflicts or any(c['verdict'] == 'fail' for c in checks) else 'unknown' if unknown else 'pass'
-    summary = {'capability': '已按元操作库核对全部编排动作；参数和设备接入不参与本项判断。',
+    summary = {'capability': '已核对动作覆盖情况和元操作库；参数和设备接入不参与本项判断。',
                'ordering': '仅核对所给知识中的步骤先后、依赖、判断与任务范围。',
                'visualization': '按已登记的专业表述生成流程预览，未填写的实验参数在对应步骤中标记。'}[role]
     if role == 'ordering' and context['workflow'].get('order_evidence'):

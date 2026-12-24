@@ -19,9 +19,9 @@ const preconditionIds = new Set(library.preconditions.map((item) => item.id));
 assert(library.schema_version === "1.14.0", "unexpected schema version");
 assert(library.categories.length === 3, "the library must declare exactly three categories");
 assert(library.instruments.length === 27, "the library must declare its instrument groups");
-assert(library.meta_operations.length === 135, "the catalog should contain 135 entries including legacy composites");
+assert(library.meta_operations.length === 136, "the catalog should contain 136 entries including legacy composites");
 assert(library.meta_operations.filter((item) => item.category === "instrument").length === 57, "instrument catalog should contain 57 operations");
-assert(library.meta_operations.filter((item) => item.category === "robot").length === 73, "robot catalog should contain 73 entries including legacy composites");
+assert(library.meta_operations.filter((item) => item.category === "robot").length === 74, "robot catalog should contain 74 entries including legacy composites");
 assert(library.meta_operations.filter((item) => item.category === "lab").length === 5, "lab catalog should contain 5 operations");
 
 const instrumentIds = new Set(library.instruments.map((item) => item.id));

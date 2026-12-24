@@ -14,9 +14,9 @@ from ..agent_harness.document_order import conflicts, order_evidence
 from ..agent_harness.knowledge import runtime_rules, digest
 from ..agent_harness.models import gateway_config, generate
 from ..agent_harness.service import SYSTEM
-from .matching import active_operations, match_document
+from .matching import active_operations, bath_temperature_text, match_document
 from .skills import GUARDED, review
-from .wording import plain
+from .wording import clarify_steps, measurement_text, plain, prepares_controls
 
 
 # Only experimental quantities, never the device's own dosing step or control settings.
@@ -53,10 +53,15 @@ def bind_quantity(node, row, operation, fields):
     if not specification or INTERNAL.search(row['context']):
         return
     key,label,unit,user = specification
+    preparation=row.get('preparation_input')
+    if preparation:
+        label=preparation['label']
     spec = operation['inputs']['properties'].get(key)
     if not spec and not weighing:
         return
-    text = row['context'].replace('°C','℃')
+    text = (preparation['quantity'] if preparation else row['context']).replace('°C','℃')
+    if operation['id']=='water_bath.meta.set_temperature':
+        text=bath_temperature_text(text)
     if unit=='mL':
         # Separate independent volume requests without borrowing a neighbouring target.
         chunks=re.split(r'[，,；;](?=\s*(?:再|然后)?(?:加入|移取|收集|定容|补足至|用[^，。；]{1,10}定容))',text)
@@ -99,17 +104,33 @@ def bind_quantity(node, row, operation, fields):
     node['arguments'][key] = {'parameter_ref':field}
 
 
+PURPOSE = re.compile(
+    r'(?:配制|制备|准备|清洗|冲洗|漂洗|过滤|稀释|测量|测定|检测|校准|标记|转移|'
+    r'(?:做|作为?|用作)(?:空白|阴性|阳性)?对照)')
+NEW_PURPOSE = re.compile(r'\s*(?:再|另|然后|随后|并)?(?:使用|用|采用|以)[^，,；;。]{1,48}?'+PURPOSE.pattern)
+
+
 def clauses(text):
     """Keep modifiers with the action. Never split through parentheses or a guard."""
     start = depth = 0
     if not GUARDED.search(text):
         for i, char in enumerate(text):
             depth=max(0,depth+int(char in '（(')-int(char in '）)'))
-            if not depth and char in '，,；;' and re.match(
-                    r'\s*(?:取合适|取适量|称取|加入|移取|用[^，；。]{1,16}进行检测|静置|用磁力搅拌器)',text[i+1:]):
-                if re.search('加热|搅拌|取样|加入|制备|对照|移取|称取',text[start:i]):
-                    yield start,text[start:i]
-                    start=i+1
+            if depth or char not in '，,；;':
+                continue
+            left=text[start:i].rstrip()
+            if left.endswith(('前','后','时','直到','其中','例如')):
+                continue
+            parallel=PURPOSE.search(left) and (NEW_PURPOSE.match(text,i+1) or
+                re.match(r'\s*(?:另|再|并)?(?:准备|配制|制备)[^，,；;。]+',text[i+1:]))
+            measurement=(re.search(r'制备|配制|准备|收集|移取|取出|加入|取',left) and
+                         re.match(r'\s*(?:再|随后|然后|并)?(?:(?:使用|用|采用)[^，,；;。]{1,32}?)?'
+                                  r'(?:进行)?(?:检测|测量|测定|称量)\s*(?:[，,；;。]|$)',text[i+1:]))
+            if parallel or measurement or (re.match(
+                    r'\s*(?:取合适|取适量|称取|加入|移取|用[^，；。]{1,16}进行检测|静置|用磁力搅拌器)',text[i+1:])
+                    and re.search('加热|搅拌|取样|加入|制备|对照|移取|称取',left)):
+                yield start,left
+                start=i+1
     yield start,text[start:]
 
 
@@ -133,8 +154,15 @@ def describe(text, title):
         return '静置冷却','静置至样品冷却到室温'
     if '甲醇' in text and '定容至' in text:
         return '补加甲醇至规定体积',text.replace('定容至','将溶液总体积补至')
-    if '标准液' in text and '空白对照' in text:
-        return '配制检测对照液',text.replace('标准液','对照液').replace('做空白对照','准备不含样品的对照液')
+    standard=re.fullmatch(r'取([^，,]+标准品)[，,]\s*用([^，,]+?)(?:配制|制备)不同浓度的标准(?:溶)?液',text)
+    if standard:
+        solvent=re.sub(r'^(.+?)（符合分析实验纯度要求）$',r'符合分析实验纯度要求的\1',standard[2])
+        return '配制标准液',f'用{solvent}溶解{standard[1]}，配制一系列已知浓度的标准液'
+    blank=re.fullmatch(r'(?:另|再|随后|然后|并)?(?:用|使用|以|采用)([^，,；;]+?)(?:做|作为?|用作)空白对照液?',text)
+    if blank:
+        return '准备空白对照液',f'用{blank[1]}准备不含样品的空白对照液'
+    if re.search(r'(制备|配制)[^，,；;]*标准(?:溶)?液',text):
+        return '配制标准液',text
     if text.startswith('加入甲醇'):
         return '加入甲醇',re.sub(r'^加入甲醇(约 [\d.]+ mL)$',r'加入\1 甲醇',text)
     return title,text
@@ -206,9 +234,14 @@ def presentation_steps(phases, rows):
     for row in rows:
         by_step[row['step_id']].append(row)
     views, target, last = [], {}, {}
+    outputs = {}
     for phase in phases:
         pid=phase['id']
         source_text=''.join(s['text'] for s in phase['instructions'])
+        heading=phase['title']
+        if prepares_controls(source_text) and re.fullmatch(
+                r'(?:准备|配制)(?:已知浓度的对照液|标准(?:溶)?液)(?:和|、|与)空白对照液?',heading):
+            heading='配制标准液和空白对照液'
         # Model-selected fragments are already present in the complete sentences.
         conditions=[plain(t) for t in phase.get('conditions',[]) if t not in source_text
                     and not HIDDEN.search(t) and not INTERNAL.search(t) and not re.search('待确认|待核对|设备就绪',t)]
@@ -221,10 +254,14 @@ def presentation_steps(phases, rows):
             for i,(offset,text) in enumerate(pieces):
                 end=pieces[i+1][0] if i+1<len(pieces) else len(step['text'])+1
                 selected=[r for r in group if offset<=r.get('offset',0)<end]
+                if offset or re.match(r'(使用|用|采用)',text):
+                    operations=[oid for row in selected for oid in row.get('operation_ids',[])]
+                    text=measurement_text(text,step['text'][:offset],operations) or text
                 units.append((step,text,selected))
         units=reference_units(units)
         if not units:
             units=[(None,phase['title'],[])]
+        start = len(views)
         for i,(step,text,selected) in enumerate(units):
             key=pid if len(units)==1 else f'{pid}.{i+1:02d}'
             for row in selected:
@@ -252,11 +289,14 @@ def presentation_steps(phases, rows):
             if i==len(units)-1 and conditions:
                 subtitle='；'.join([subtitle,*dict.fromkeys(conditions)])
             views.append(dict(id=key,document_step_id=step['id'] if step else pid,source_phase=pid,
-                source_title=concise(phase['title'],label),
+                source_title=concise(heading,label),
                 label=label,subtitle=subtitle,requires=[views[-1]['id']] if i else phase['requires'],
                 conditions=phase.get('conditions',[]),inputs=phase.get('inputs',[]),output=phase['output'],
                 notes=phase.get('notes',[]),links=phase.get('input_links',[]),
                 branches=step.get('branch_evidence',[]) if step else []))
+        deps=phase['requires']
+        clarify_steps(views[start:],phase,outputs.get(deps[0],'') if len(deps)==1 else '')
+        outputs[pid]=phase['output'] or ''
         last[pid]=key
     for view in views:
         view['requires']=[last.get(k,k) for k in view['requires']]
@@ -395,15 +435,27 @@ def compose(flow, order, profile=''):
         for field in ('display_step_id','control','criteria'):
             if field in row:
                 base[field]=row[field]
+        if row.get('preparation'):
+            if row['kind']=='流程控制':
+                base['control']=row['preparation']
+            else:
+                nodes.append(dict(base,id=row['id']+':prepare',kind='guard',
+                                  label=row['preparation']['text'],control=row['preparation']))
         if row.get('resolution')=='internal':
             nodes.append(dict(base,id=row['id'],kind='guard',label=row.get('display_verb',row['verb']),
                               prerequisite=dict(owner='method',confirmed=False,text=row['reason'])))
             continue
         if row['kind'] in ('流程控制','非操作内容','数据记录'):
+            if (row['verb']=='判断或循环' and nodes and nodes[-1]['kind']=='guard'
+                    and nodes[-1]['step_id']==row['step_id'] and nodes[-1].get('control',{}).get('type')=='cycles'
+                    and nodes[-1]['requires_feedback']==row.get('requires_feedback')):
+                continue
+            if row.get('completion'):
+                base['control']=row['completion']
             if row['verb']=='取样' and row.get('reference_to') in source_steps:
                 base['sample_step_id']=source_steps[row['reference_to']]
             nodes.append(dict(base,id=row['id'],kind='guard' if row['kind']=='流程控制' else 'note',
-                              label=(row.get('prerequisite') or row.get('control') or {}).get('text',row['verb']),
+                              label=(row.get('prerequisite') or base.get('control') or {}).get('text',row['verb']),
                               requires_feedback=row.get('requires_feedback',[])))
             continue
         group = calls[row['id']]
@@ -420,7 +472,18 @@ def compose(flow, order, profile=''):
                         operation_name=op['name'],label=op['name'] if len(group)>1 else call['label'],
                         requires=[],arguments={k:{'value':v} for k,v in call.get('arguments',{}).items()})
             bind_quantity(node,{**row,'context':clause},op,fields)
+            if row.get('series') and (row.get('preparation_input') or op['id']=='uv_spectrophotometer.meta.read_absorbance'):
+                node['control']=row['series']
             nodes.append(node)
+            cond=row.get('completion')
+            if not cond:
+                continue
+            if cond['type']=='destination':
+                node['control']=cond
+            elif (op['id'].endswith('.start') or
+                  (call==group[-1] and not op['id'].endswith('.stop'))):
+                nodes.append(dict(base,id=call['id']+':end',kind='guard',label=cond['text'],
+                                  control=cond,requires_feedback=[row['id']]))
     ranks={phase['id']:i for i,phase in enumerate(phases)}
     nodes.sort(key=lambda n:ranks[n['phase_id']])
     if len(nodes)>5000 or len(set(n['id'] for n in nodes))!=len(nodes):

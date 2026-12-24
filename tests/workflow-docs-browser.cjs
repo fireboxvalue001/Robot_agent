@@ -24,6 +24,59 @@ const {spawn}=require('node:child_process');
     page.on('pageerror',e=>errors.push(e.message));
     assert.equal((await page.request.get(url+'/api/workflow-documents/options')).status(),403);
     await page.goto(url);
+    if(!process.argv[2]){
+      const sample=require('node:child_process').execFileSync(path.resolve('.venv/Scripts/python.exe'),
+        ['-X','utf8','-c',[
+          'import json',
+          'from backend.workflow_docs import router as api',
+          'flow=api.analyze("通用检测","V001",{"S1-段1":"P01 配制对照液","S1-段2":"操作：取标准品，用水制备不同浓度的标准液，用水做空白对照，用分光光度计进行检测。","S1-段3":"P02 拟合","S1-段4":"操作：以吸光度为纵坐标、浓度为横坐标绘制标准曲线。"},[])',
+          'print(json.dumps(api.compose(flow,["P01","P02"])))'
+        ].join('\n')],{encoding:'utf8',env:{...process.env,MANUAL_IMPORT_DB:path.join(tmp,'manual.db')}});
+      await page.waitForFunction(()=>metaIndex.size>0);
+      await page.evaluate(plan=>DocumentDraft.apply(plan,DocumentDraft.beforeApply()),JSON.parse(sample));
+      const parts=page.locator('#semantic-flow .doc-group').first().locator('.doc-substep');
+      assert.equal(await parts.count(),3);
+      assert.match(await parts.nth(0).innerText(),/配制记录/);
+      assert.equal(await parts.nth(0).locator('.flow-card').count(),2);
+      assert.match(await parts.nth(0).innerText(),/按已确认方法取用标准品/);
+      assert.match(await parts.nth(1).innerText(),/空白对照液/);
+      assert.match(await parts.nth(2).innerText(),/按浓度逐份测量/);
+      assert.deepEqual(await parts.locator('.flow-index').allTextContents(),['P01.01.01','P01.01.02','P01.02.01','P01.02.02','P01.03.01']);
+      const jumps=page.locator('#reasoning-trace .doc-jump');
+      assert.equal(await jumps.count(),2);
+      assert.equal(await page.locator('[data-doc-defaults]').count(),0);
+      await jumps.first().click();
+      const focused=page.locator('.doc-fields input:focus');
+      assert.match(await focused.evaluate(el=>el.parentElement.textContent),/标准液的水加入量/);
+      await focused.fill('6');
+      await page.click('.doc-fields button.primary');
+      assert.equal(await jumps.count(),1);
+      await jumps.first().click();
+      assert.match(await focused.evaluate(el=>el.parentElement.textContent),/空白对照液的水加入量/);
+      assert.equal(await focused.inputValue(),'');
+      await focused.fill('3');
+      await page.click('.doc-fields button.primary');
+      assert.equal(await jumps.count(),0);
+      await page.reload();
+      const demo=JSON.parse(sample);
+      demo.name='花椒麻度检测';
+      demo.version='V017';
+      for(const f of Object.values(demo.parameters)) f.label=f.label.replace('水加入量','甲醇加入量');
+      await page.waitForFunction(()=>metaIndex.size>0);
+      await page.evaluate(plan=>DocumentDraft.apply(plan,DocumentDraft.beforeApply()),demo);
+      await jumps.first().click();
+      const inputs=page.locator('.doc-fields input');
+      assert.match(await page.locator('.doc-fields').innerText(),/仅供界面测试/);
+      await page.click('[data-doc-defaults]');
+      assert.deepEqual(await inputs.evaluateAll(xs=>xs.map(x=>x.value)),['10','5']);
+      assert.equal(await jumps.count(),2);
+      await inputs.first().fill('7');
+      await page.click('[data-doc-defaults]');
+      assert.equal(await inputs.first().inputValue(),'7');
+      await page.click('.doc-fields button.primary');
+      assert.equal(await jumps.count(),0);
+      await page.reload();
+    }
     await page.click('#workflow-docs-open');
     const modal=page.locator('#workflow-docs');
     await modal.locator('input[name=name]').fill(process.argv[3]||'花椒麻度检测');

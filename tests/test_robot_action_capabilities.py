@@ -26,7 +26,7 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
 
     def test_new_actions_are_single_steps_with_declared_control_profiles(self):
         Draft202012Validator(self.schema).validate(self.library)
-        interfaces = {"robot.meta.drain_vessel", "robot.meta.assign_identifier", "robot.meta.verify_identifier"}
+        interfaces = {"robot.meta.take_reference_material", "robot.meta.drain_vessel", "robot.meta.assign_identifier", "robot.meta.verify_identifier"}
         self.assertEqual(len(self.actions), 22 + len(interfaces))
         self.assertTrue(interfaces.issubset({item["id"] for item in self.actions}))
         for item in self.actions:
@@ -108,7 +108,7 @@ class RobotActionCapabilitiesTests(unittest.TestCase):
         for scenario_id, expected_count in [("vd10_single_sample_demo", 5), ("liquid_transfer_demo", 1)]:
             store = KnowledgeStore(scenario_id=scenario_id)
             self.assertEqual(len(store.scenario["operations"]), expected_count)
-        self.assertEqual(store.metadata()["source_operation_count"], 135)
+        self.assertEqual(store.metadata()["source_operation_count"], 136)
 
 
 if __name__ == "__main__":

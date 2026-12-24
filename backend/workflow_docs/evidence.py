@@ -275,7 +275,10 @@ def interpret(flow, rows, excluded_optics, negated):
             if row['kind'] in ('非操作内容','数据记录','流程控制'):
                 continue
             handling(row,preceding[row['step_id']])
-            if verb=='待识别操作' and text.startswith('取用'):
+            if verb=='待识别操作' and re.fullmatch(r'取(?:用)?\s*[^\d，,。；;]{0,20}标准品[。；;]?',text) and not re.search('无需|禁止|不得|不必',text):
+                row.update(kind='动作',verb='取用',display_verb='取用'+re.sub(r'^取(?:用)?\s*','',text).rstrip('。；;'),
+                           target='robot.meta.take_reference_material')
+            elif verb=='待识别操作' and text.startswith('取用'):
                 row.update(display_verb=text.split('，')[0],method_gap='请说明是搬运整份物料，还是从中量取一部分。')
             if verb in ('制备','配制') and re.search(r'(?:制备|配制)空白(?:对照|液)',text):
                 row.update(display_verb='配制不含样品的对照液',method_gap='请明确不含样品的对照液如何配制。')
@@ -307,6 +310,9 @@ def interpret(flow, rows, excluded_optics, negated):
                     row.update(measurement_limit=notes[0],evidence=notes[0])
                 elif STANDARD.search(text) and (phase['id'] in curve_inputs or row is series_reading):
                     row.update(measurement_limit='吸光度',evidence=curves[0]['step_id']+'：'+curves[0]['context'])
+                    if re.search(r'(?:不同浓度的?|系列)标准(?:溶)?液',text[:row['offset']]):
+                        row['series']=dict(type='for_each',unit='标准液浓度点',
+                                           text='按浓度逐份测量标准液的吸光度，每份读数与对应浓度配对')
             if verb in ('制备','配制') and STANDARD.search(re.split('[，,；;。：:]',text[row['offset']:])[0]):
                 explicit=[]
                 for detail in group[index+1:]:
@@ -322,7 +328,9 @@ def interpret(flow, rows, excluded_optics, negated):
                     # A requested reagent is not a recipe. Shown as a prerequisite,
                     # never as a fabricated dispense sequence or a missing C2 action.
                     message='对照液的配制步骤不完整。请核对各份对照液的浓度、体积和配制方法，使用前核实配制记录。'
-                    row.update(kind='流程控制',method_gap=message,
+                    row.update(kind='流程控制',method_gap=message,unresolved_preparation=True,
+                               preparation=dict(type='preparation',confirmed=False,
+                                   text='原文缺少各份对照液的浓度、体积或具体配法，当前仅要求核对配制记录'),
                                prerequisite=dict(owner='external',confirmed=False,
                                                  text='核对已知浓度对照液的配制记录'))
             if verb=='带入标准曲线' and REGRESSION.search(text):
@@ -336,8 +344,73 @@ def interpret(flow, rows, excluded_optics, negated):
             if verb=='使用空白对照':
                 if uv:
                     row.update(target=BLANK,display_verb='用空白对照液设置参比')
+                    if re.search(r'(?:制备|配制)[^，,；。]*标准(?:溶)?液[，,]\s*(?:再|另)?(?:用|以|使用)[^，,；。]+?(?:做|作为?|用作)空白对照',text):
+                        row['preparation']=dict(type='preparation',confirmed=False,
+                            text='先备好不含样品的空白对照液。设置参比只使用这份液体，不包含配液操作')
                 else:
                     row['method_gap']='原文未说明这份空白对照用于哪项检测。'
+
+
+SOLVENT_PREPARATION = re.compile(
+    r'(?:^|[，,；;。])\s*(?:另|再|随后|然后|并)?(?:使用|采用|用|以)\s*'
+    r'(?P<amount>(?:约\s*)?\d+(?:\.\d+)?\s*mL)?\s*(?:的)?(?:分析纯)?'
+    r'(?P<solvent>(?:蒸馏|去离子|超纯|纯)?水|甲醇|乙醇|二氯甲烷|溶剂|[\u4e00-\u9fff]{1,10}(?:溶液|缓冲液))'
+    r'(?:[（(]分析纯[）)])?\s*(?P<verb>制备|配制|做|作为?|用作)'
+    r'(?P<product>[^，,；;。：:]{0,24}?(?:标准溶?液|对照液|空白对照液?|空白液|溶液|缓冲液))(?=[，,；;。]|$)',re.I)
+
+
+def preparation_actions(rows):
+    """Expand documented material transfers, keeping unresolved methods separate."""
+    result=[]
+    for row in rows:
+        text=row['context']
+        pos=row.get('offset',0)
+        if (row['verb'] not in ('配制','制备','使用空白对照') or row.get('reference_to')
+                or re.search('禁止|不得|无需|不必|如果|除非|例如',text)):
+            result.append(row)
+            continue
+        match=next((m for m in SOLVENT_PREPARATION.finditer(text) if m.start()<=pos<m.end()),None)
+        if (not match or (match['verb'] not in ('制备','配制') and not row.get('preparation'))
+                or re.match(r'[，,]\s*(?:加入|移取|取用|称取|补加|量取)',text[match.end():])):
+            result.append(row)
+            continue
+        product=match['product']
+        series=bool(re.search('系列|不同浓度|各浓度',product))
+        label=('空白对照液' if '空白' in product else '标准液' if '标准' in product else product)
+        solvent=match['solvent']
+        base={k:row[k] for k in ('phase','step_id','context','source','tools','offset')}
+        def transfer(suffix,verb,oid,description,quantity,field):
+            result.append(dict(base,id=row['id']+suffix,kind='动作',target=oid,verb=verb,
+                               display_verb=description,quantities=[quantity] if quantity else [],
+                               preparation_input=dict(quantity=quantity,label=field)))
+        material=re.search(r'(?:^|[，,；;])\s*取(?:用)?\s*(?:(\d+(?:\.\d+)?\s*(mL|g))\s*(?:的)?)?'
+                           r'([^\d，,；;。]{0,20}(?:标准品|母液|原液))\s*$',text[:match.start()],re.I)
+        if material and not any(r['step_id']==row['step_id'] and r['verb'] in ('取','取用','移取','称取')
+                                and material.start()<=r.get('offset',0)<match.start() for r in rows):
+            name=material[3]
+            if material[2] or name.endswith(('母液','原液')):
+                mass=(material[2] or '').lower()=='g'
+                transfer(':material','加入' if mass else '移取',
+                         'gravimetric_doser.meta.dispense' if mass else 'robot.meta.transfer_liquid',
+                         ('按质量加入' if mass else '移取')+name,material[1] or '',name+'用量')
+            else:
+                # Retain the instruction without guessing the standard's physical form.
+                result.append(dict(base,id=row['id']+':material',kind='动作',verb='取用',offset=material.start(),
+                                   display_verb='取用'+name,quantities=[],
+                                   target='robot.meta.take_reference_material'))
+        transfer(':solvent','加入','liquid_dispenser.meta.dispense',
+                 '配制'+label+'：加入'+solvent,match['amount'] or '',label+'的'+solvent+'加入量'+('（单份）' if series else ''))
+        if series:
+            result[-1]['series']=dict(type='for_each',unit='浓度点',
+                text='按各浓度点分别配制'+label+'：加入'+solvent)
+        if row.get('unresolved_preparation'):
+            row['preparation']['text']='使用前核实配制方法和配制记录'
+        elif row['verb']=='使用空白对照':
+            row.pop('preparation',None)
+        else:
+            row.update(kind='流程控制',verb='核对配制方法',method_gap='已安排加液，其他配制步骤仍需方法依据。')
+        result.append(row)
+    return result
 
 
 def audit(rows, calls, flow):

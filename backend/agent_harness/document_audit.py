@@ -1,13 +1,14 @@
 """Bounded, source-linked review of a document plan. Never modify the plan."""
 import re
 from collections import defaultdict
+from ..document_conditions import conditions
 
 
 TOPICS = {
     'ordering': {
         'reverse': ('可能先使用了后续步骤的结果', '按当前顺序成对列出使用步骤、提供结果的步骤。仅选有明确依赖的步骤。'),
         'prior_missing': ('前置步骤可能遗漏', '只选有明确前提、但本流程没有提供该前提的步骤。不检查外部准备。'),
-        'loop': ('重复操作的结束条件需核对', '只选原文要求循环、但编排缺少结束判断的步骤。不要把顺序预览当作完整执行图。'),
+        'loop': ('操作完成条件需核对', '核对启动、持续时间、结束及循环次数，按节点control和反馈判断，不检查设备配置。'),
     },
     'visualization': {
         'title': ('小标题与操作可能不符', '只选小标题和说明的动作、对象明确矛盾的步骤。沿用阶段名称、省略上下文已说明的对象均不算矛盾。'),
@@ -22,7 +23,7 @@ SUGGESTIONS = {
     'condition': '请核对用量、终点和限制是否完整保留在对应步骤中。',
     'clarity': '请结合上下文写清对什么对象做什么操作。',
     'prior_missing': '请核对本步所需材料或数据是否由前面步骤提供。',
-    'loop': '请核对每次重复后的判断依据和退出条件。',
+    'loop': '请核对操作的持续时间、完成反馈和循环退出条件。',
 }
 
 
@@ -59,6 +60,50 @@ def review(plan, role, selections):
                            suggestion=suggestion[:300]))
 
     if role == 'ordering':
+        by_sentence=defaultdict(list)
+        for index,node in enumerate(plan['nodes']):
+            by_sentence[node.get('step_id')].append((index,node))
+        for sid,part in plan.get('sentence_parts',{}).items():
+            available=by_sentence[sid].copy()
+            for pos,expected in conditions(part['source']):
+                match=next((pair for pair in available if pair[1].get('control')==expected),None)
+                key=next((p['id'] for p in phases.values() if p.get('document_step_id')==sid),sid)
+                issue=''
+                if not match:
+                    issue='编排中没有保留这项要求'
+                else:
+                    available.remove(match)
+                    index,node=match
+                    key=node['phase_id']
+                    owner=node.get('requirement_id')
+                    related=[(i,n) for i,n in by_sentence[sid] if n.get('requirement_id')==owner]
+                    actions=[(i,n.get('operation_id') or '') for i,n in related if n['kind']=='action']
+                    if expected['type']=='destination':
+                        if node.get('operation_id')!='filtration_station.meta.collect_volume':
+                            issue='未将弃去的滤液分流到废液容器'
+                    elif node['kind']!='guard':
+                        issue='结束要求只是说明，没有对应的判断'
+                    elif expected['type']=='cycles':
+                        if (owner not in node.get('requires_feedback',[]) or
+                                not any(i<index and op.endswith('.monitor_reflux') for i,op in actions)):
+                            issue='循环结束前没有取得对应的完整循环计数'
+                    elif expected['verb'] in ('冷却','静置'):
+                        if any(i<index and n.get('operation_id')=='robot.meta.read_balance_mass'
+                               for i,n in by_sentence[sid]) and re.search('后称量|后称重',part['source'][pos:]):
+                            issue='还没等到规定时间就进行了称量'
+                    else:
+                        starts=[(i,op) for i,op in actions if op.endswith('.start')]
+                        if not actions or index<=actions[0][0] or owner not in node.get('requires_feedback',[]):
+                            issue='计时前没有对应的操作或启动反馈'
+                        elif starts:
+                            start,op=starts[0]
+                            following=next((n for n in plan['nodes'][index+1:] if n['kind']=='action'),{})
+                            if (not start<index or any(n['kind']=='action' for n in plan['nodes'][start+1:index])
+                                    or following.get('operation_id')!=op.removesuffix('start')+'stop'):
+                                issue='启动、计时和停止的顺序不完整'
+                if issue:
+                    add(f'control:{sid}:{pos}',[key],f'{sid} {issue}',expected['text']+'。'+issue+'。',
+                        '核对该步骤的操作对象和完成条件，满足要求后再进入下一步。')
         # Compare actual calls within one stage and device, not words in a heading.
         reads, prepared = {}, set()
         for key, phase in phases.items():

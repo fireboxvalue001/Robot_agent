@@ -6,12 +6,14 @@ from contextlib import closing
 from pathlib import Path
 
 from .. import manual_import as registry
+from .. import document_conditions
 from .skills import decide, VERBS, ROOT
 from .knowledge import MatchingKnowledge
 from .wording import plain, reading
 from . import evidence
 
-RULE_HASH = hashlib.sha256(Path(__file__).read_bytes()+Path(evidence.__file__).read_bytes()).hexdigest()
+RULE_HASH = hashlib.sha256(Path(__file__).read_bytes()+Path(evidence.__file__).read_bytes()
+                           +Path(document_conditions.__file__).read_bytes()).hexdigest()
 
 
 def binding_key(flow, item):
@@ -289,9 +291,35 @@ def extract(flow):
                     rows.append(guard)
             requirements.extend(rows)
     evidence.interpret(flow,requirements,OTHER_OPTICS,NEGATED)
+    requirements=evidence.preparation_actions(requirements)
     for row in requirements:
         evidence.control_detail(row)
+    attach_conditions(requirements)
     return requirements
+
+
+def attach_conditions(rows):
+    """Associate each condition with one occurrence, not every call in the sentence."""
+    groups={}
+    for row in rows:
+        groups.setdefault(row['step_id'],[]).append(row)
+    for group in groups.values():
+        for pos,control in document_conditions.conditions(group[0]['context']):
+            if control['type']=='duration':
+                candidates=[r for r in group if r['verb']==control['verb'] or
+                            (control['verb']=='加热' and r['verb']=='水浴加热')]
+            elif control['type']=='cycles':
+                candidates=[r for r in group if r.get('field')=='completed_cycles']
+            else:
+                candidates=[r for r in group if r['verb'] in ('弃去','舍弃','丢弃')]
+            if not candidates:
+                continue
+            owner=min(candidates,key=lambda r:abs(r.get('offset',0)-pos))
+            if owner.get('completion') or owner.get('control'):
+                continue
+            if control['type']=='destination':
+                owner.update(target='filtration_station.meta.collect_volume',display_verb=control['text'])
+            owner['completion']=control
 
 
 GUARDED_TEXT = re.compile('若|否则|禁止|不得|无需|不应|如果')
@@ -308,6 +336,9 @@ def measurement_scope(row):
 
 def options_for(row, names, operations, scenario):
     verb = row['verb']
+    if row.get('preparation_input') or row.get('target')=='robot.meta.take_reference_material':
+        oid=row['target']
+        return ([oid],[oid]) if oid in names else ([],[])
     if row.get('method_gap'):
         return [],[]
     if row.get('sequence'):
@@ -433,11 +464,17 @@ def options_for(row, names, operations, scenario):
     elif 'field' in row and row['field'] not in outputs:
         return choices,[]
     for rule in KB.general('compositions'):
-        if rule['trigger']==oid and len(re.findall(r'\d+\s*(?:℃|°C)',text))==1:
+        if rule['trigger']==oid and len(re.findall(r'\d+\s*(?:℃|°C)',bath_temperature_text(text)))==1:
             trace.append(rule['id'])
             ids = [*rule['before'],oid]
             return (ids,ids) if all(k in names for k in ids) else ([],[])
     return choices,[oid]
+
+
+def bath_temperature_text(text):
+    """Only interpret bare 度 as Celsius for an explicit water bath setting."""
+    return re.sub(r'(水浴(?:锅|槽)?(?:加热|预热|温度)(?:到|至|设为|设定为|设置为)?\s*\d+(?:\.\d+)?\s*)(?:摄氏)?度(?!角)',
+                  r'\1℃',text)
 
 
 def active_operations():
@@ -458,6 +495,8 @@ def sentence_parts(flow, rows):
             if row['verb']=='取样':
                 step['sample_reference']=owners[row['reference_to']]
             continue
+        if row.get('preparation'):
+            step.setdefault('prerequisites',[]).append(row['preparation']['text'])
         if row.get('control') and row['control']['type']!='constraint':
             step['actions'].append(dict(id=row['id'],action=row['control']['text'],verb=row['verb'],
                                         kind='流程控制',control=row['control']))
@@ -468,23 +507,47 @@ def sentence_parts(flow, rows):
         if row.get('criteria'):
             for i,item in enumerate(row['criteria']):
                 step['actions'].append(dict(id=f"{row['id']}:check{i}",action='检查'+item,verb='检查',
-                                            kind='判断条件',criterion=item))
+                                            kind='判断条件',criterion=item,requirement_id=row['id']))
             continue
         if row['kind'] in ('非操作内容','流程控制','数据记录'):
-            if row.get('prerequisite'):
+            if row.get('completion'):
+                cond=row['completion']
+                step['actions'].append(dict(id=row['id'],kind='流程控制',verb=row['verb'],
+                                            action=cond['text'],control=cond))
+                continue
+            if row.get('prerequisite') and not row.get('preparation'):
                 step.setdefault('prerequisites',[]).append(row['prerequisite']['text'])
+            if row.get('unresolved_preparation'):
+                step['unresolved_preparation']=True
             if row['verb']=='判断或循环' and row.get('requires_feedback'):
                 step['feedback_required']=True
             if row['verb']!='判断或循环':
                 step.setdefault('notes',[]).append(row['verb'])
             continue
         part=dict(id=row['id'],action=row.get('display_verb',row['verb']),verb=row['verb'],kind=row['kind'])
+        if row.get('series'):
+            part.update(action=row['series']['text'],control=row['series'])
+        if row.get('completion'):
+            part['control']=row['completion']
+            part['action']=row['completion']['text']
         if re.search(r'(绘制|建立|拟合)(标准|校准)曲线',row['verb']) and '回归' in step['source']:
             part['action']+='并拟合回归方程'
         if row.get('criterion'):
             part['criterion']=row['criterion']
-        elif row['verb']=='水浴加热':
+        elif row['verb']=='搅拌均匀':
+            part['action']='搅拌'
+        elif row['verb']=='水浴加热' or (row['verb']=='预热' and '水浴' in step['source']):
             part['temperatures']=[q for q in row['quantities'] if '℃' in q or '°C' in q]
+            source=bath_temperature_text(step['source'])
+            temps=re.findall(r'\d+(?:\.\d+)?\s*(?:℃|°C)',source)
+            if len(temps)==1 and not re.search(r'约|左右|范围|至少|不超过|上限|下限|±|\d\s*[-~～至]\s*\d|[<>≤≥]|-\d',source):
+                part.update(action='启动水浴加热',verb='水浴加热',temperatures=temps)
+                part['expected_operation']='water_bath.meta.start'
+                if not any(a['verb']=='设置水浴温度' for a in step['actions']):
+                    step['actions'].append(dict(id=row['id']+':temperature',action='设置水浴温度为'+temps[0],
+                                                requirement_id=row['id'],expected_operation='water_bath.meta.set_temperature',
+                                                verb='设置水浴温度',kind='动作',temperatures=temps))
+                step.setdefault('quantities',[]).extend(temps)
         step['actions'].append(part)
         step['quantities']=list(dict.fromkeys(step.get('quantities',[])+row['quantities']))
     return steps
@@ -538,6 +601,20 @@ def match_document(flow, profile=''):
         if row.get('selected'):
             row.update(operation_ids=[row['selected']],decision='model')
     evidence.order_references(flow,rows)
+    # Only close bounded runs on devices with a registered stop. Reuse an
+    # explicit following stop rather than inserting a second device command.
+    for index,row in enumerate(rows):
+        ids=row['operation_ids']
+        if not ids or row.get('completion',{}).get('type')!='duration':
+            continue
+        start=ids[-1]
+        if start not in ('magnetic_stirrer.meta.start','drying_oven.meta.start',
+                         'water_bath.meta.start','tube_mixer.meta.start'):
+            continue
+        stop=start.removesuffix('start')+'stop'
+        following=next((r for r in rows[index+1:] if r['kind'] not in ('非操作内容','数据记录')),None)
+        if stop in names and not (following and stop in following['operation_ids']):
+            row['operation_ids']=[*ids,stop]
     for row in rows:
         if 'status' in row:
             continue
@@ -558,7 +635,8 @@ def match_document(flow, profile=''):
             row['status']='组合匹配' if len(ids)>1 else '直接匹配'
             for i,oid in enumerate(ids,1):
                 calls.append(dict(id=f"{row['id']}.{i}",phase_id=row['phase'],step_id=row['step_id'],
-                                  label=row.get('display_verb',row['verb']),kind='action',operation_id=oid))
+                                  label=names[oid] if oid.endswith('.stop') else row.get('display_verb',row['verb']),
+                                  kind='action',operation_id=oid))
                 if oid=='robot.meta.inspect_sample_appearance' and row.get('criterion'):
                     calls[-1]['arguments'] = {'inspection_item':row['criterion']}
                 if oid=='robot.meta.place_vessel_lid' and row.get('placement_state'):

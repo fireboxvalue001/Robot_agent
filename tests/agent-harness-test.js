@@ -24,6 +24,10 @@ assert.match(marked.phases[0].diagram.subtitle,/待核对：请核对前一步�
 assert.equal(JSON.stringify(marked.nodes),JSON.stringify(wf.nodes));
 assert.equal(view.label('pass'),'检查通过');
 assert.match(view.capabilitySummary({missing_operations:[]},wf),/未发现缺失能力/);
+const unbound=view.capabilitySummary({missing_operations:[],uncovered_actions:[
+  {step:'P03.01',name:'取用试剂',reason:'未编排<script>'}]},wf);
+assert.match(unbound,/P03.01 · 取用试剂/);
+assert.doesNotMatch(unbound,/未发现缺失能力|<script>/);
 const gap=view.capabilitySummary({missing_operations:[{name:'抓取试管',step_ids:['n'],reason:'能力库中没有对应操作'}]},wf);
 assert.match(gap,/抓取试管/);
 assert.match(gap,/所在步骤：old/);

@@ -105,7 +105,8 @@ class AgentHarnessTests(unittest.TestCase):
             flow=docs.analyze('样品处理','V001',{'S1-段1':'P01 取样','S1-段2':'操作：'+text},[])
             plan=docs.compose(flow,[p['id'] for p in flow['phases']])
             split=plan['sentence_parts']['P01.01']
-            self.assertEqual(len(split['actions']),4)
+            self.assertEqual(len(split['actions']),5)
+            self.assertEqual(split['actions'][0]['verb'],'设置水浴温度')
             self.assertEqual(split['sample_reference'],'P01.02')
             def run():
                 snapshot=review_snapshot(plan,None)
@@ -122,6 +123,8 @@ class AgentHarnessTests(unittest.TestCase):
                 result=stages['decomposition']['output']
                 self.assertEqual(result['verdict'],'fail')
                 self.assertIn(fragment,result['findings'][0]['description'])
+                if fragment=='同一次':
+                    self.assertEqual(stages['capability']['output']['verdict'],'fail')
                 self.assertEqual(stages['visualization']['status'],'completed')
             forged=copy.deepcopy(plan['review_snapshot'])
             forged['sentence_parts']['P01.01']['source']='替换原句'
@@ -141,6 +144,31 @@ class AgentHarnessTests(unittest.TestCase):
         self.assertEqual(stages['capability']['status'],'completed')
         self.assertEqual(stages['visualization']['status'],'completed')
         self.assertFalse(record['execution_allowed'])
+
+    def test_document_coverage_requires_each_occurrence_not_just_registered_calls(self):
+        from backend.workflow_docs import router as docs
+        from backend.workflow_docs.compose import review_snapshot
+        from backend.agent_harness.checks import capability_report
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):
+            def draft(text):
+                flow=docs.analyze('通用测试','V001',{'S1-段1':text},[])
+                return docs.compose(flow,[p['id'] for p in flow['phases']])
+            plan=draft('取色素标准品，用水配制不同浓度的标准液。')
+            self.assertEqual(self.context(plan['review_snapshot'])['decision_contracts']['capability']['issues'],[])
+            plan['nodes'].remove(next(n for n in plan['nodes'] if n.get('operation_id')=='robot.meta.take_reference_material'))
+            result=self.run_job(RunRequest(task='检查',workflow=review_snapshot(plan,None)))['result']
+            check=result['capability_check']
+            self.assertEqual(check['missing_operations'],[])
+            self.assertEqual([a['name'] for a in check['uncovered_actions']],['取用色素标准品'])
+            self.assertEqual(result['stages']['capability']['output']['verdict'],'fail')
+            self.assertEqual(result['stages']['visualization']['status'],'completed')
+            plan=draft('加入水。加入水。水浴加热至60℃。')
+            def report():
+                return capability_report(self.context(review_snapshot(plan,None)))
+            self.assertEqual(report()['verdict'],'pass')
+            plan['nodes'].remove(next(n for n in plan['nodes'] if n.get('operation_id')=='water_bath.meta.set_temperature'))
+            plan['nodes'].remove(next(n for n in plan['nodes'] if n.get('operation_id')=='liquid_dispenser.meta.dispense'))
+            self.assertEqual([a['name'] for a in report()['uncovered_actions']],['加入','设置水浴温度为60℃'])
 
     def test_document_harness_uses_applied_plan_and_current_amounts(self):
         from backend.workflow_docs import router as docs

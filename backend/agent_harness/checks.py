@@ -16,14 +16,47 @@ def phase_user_parameters(workflow):
                                      for k in n.get('requires', [])}) for p in workflow['phases']}
 
 
+def uncovered_actions(workflow):
+    """Join each semantic occurrence to its own calls, never to a similar neighbouring step."""
+    if workflow.get('source_type') != 'workflow_document':
+        return []
+    by_requirement = {}
+    for node in workflow['nodes']:
+        if node.get('requirement_id'):
+            by_requirement.setdefault((node['step_id'], node['requirement_id']), []).append(node)
+    uncovered = []
+    for step, sentence in workflow['sentence_parts'].items():
+        for action in sentence['actions']:
+            if action['kind'] in ('流程控制', '非操作内容', '数据记录', '待识别'):
+                continue
+            requirement = action.get('requirement_id') or action.get('id')
+            nodes = by_requirement.get((step, requirement), [])
+            calls = [n for n in nodes if n['kind']=='action']
+            # Explicit gaps and invalid C2 calls are already reported by the library lookup.
+            if any(n['kind']=='gap' or (n['kind']=='action' and not n.get('operation_id')) for n in nodes):
+                continue
+            if action.get('expected_operation'):
+                calls = [n for n in calls if n.get('operation_id')==action['expected_operation']]
+            if action['kind']=='判断条件':
+                calls = [n for n in calls if action['criterion'] in n.get('criteria',[])]
+            if not calls:
+                uncovered.append(dict(step=step, action_id=action.get('id'), name=action['action'],
+                    step_ids=[n['id'] for n in nodes[:30]],
+                    reason='已拆出这个动作，但没有对应的元操作。请核对取用方式后再匹配。'
+                           if action['verb']=='取用' else '已拆出这个动作，但没有对应的元操作。请核对匹配和编排结果。'))
+    return uncovered
+
+
 def capability_inventory(context):
     operations = {o['id']: o for o in context['library']['meta_operations']}
     calls = [{'step_id': n['id'], 'phase_id': n['phase_id'], 'label': n['label'],
               'operation_id': n.get('operation_id'),
               'found': n.get('operation_id') in operations and operations[n['operation_id']]['status'] != 'disabled'}
-             for n in context['workflow']['nodes'] if n.get('operation_id') or n['kind'] == 'action']
-    return {'verdict': 'pass' if all(c['found'] for c in calls) else 'fail', 'calls': calls,
-            'scope': '只核对编排动作是否存在于元操作库；不审查参数完整度、设备连接或现场条件。'}
+             for n in context['workflow']['nodes'] if n.get('operation_id') or n['kind'] in ('action','gap')]
+    uncovered = uncovered_actions(context['workflow'])
+    return {'verdict': 'pass' if not uncovered and all(c['found'] for c in calls) else 'fail',
+            'calls': calls, 'uncovered_actions': uncovered,
+            'scope': '核对拆分动作是否已编排、所用元操作是否在库；不审查参数完整度、设备连接或现场条件。'}
 
 
 def capability_report(context):
@@ -43,6 +76,7 @@ def capability_report(context):
         missing[key]['step_ids'].append(call['step_id'])
         missing[key]['call_labels'].append(call['label'])
     return {'verdict': inventory['verdict'], 'total_calls': len(inventory['calls']),
+            'uncovered_actions': inventory['uncovered_actions'],
             'missing_operations': list(missing.values()), 'source': 'program_library_lookup',
             'notice': '程序依据本次能力库快照核对，不代表模型调用成功或设备可执行。'}
 
@@ -183,6 +217,8 @@ def prompt_context(context, role, earlier):
                    'requires', 'outputs', 'data_refs', *BRANCHES, 'check', 'guard', 'comparison',
                    'minimum_count_ref', 'max_iterations_ref', 'threshold_ref', 'duration_ref',
                    'previous_state_ref', 'repeat_state_updates', 'status', 'planning_blocked'}
+    if role=='ordering' and workflow.get('source_type')=='workflow_document':
+        node_fields.update(('control','requires_feedback','step_id','requirement_id'))
     projection = {k: workflow[k] for k in ('scenario_id', 'entry', 'parameters', 'clarifications',
                   'pending_requirements', 'readiness', 'execution_allowed', 'task_scope') if k in workflow}
     projection['nodes'] = [{k: v for k, v in n.items() if k in node_fields} for n in workflow['nodes']]

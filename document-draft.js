@@ -66,7 +66,7 @@ const DocumentDraft = (() => {
     for(const step of steps){
       const n=nodes.get(step.id);
       step.phaseId=groupByStep.get(n.phase_id);
-      step.documentStepId=n.display_step_id || n.step_id;
+      step.documentStepId=n.phase_id;
       step.documentStage=groups.get(step.phaseId).label;
       step.documentSource=n;
       step.source="流程文档 "+plan.version;
@@ -76,8 +76,7 @@ const DocumentDraft = (() => {
   function place(step,target,selected){
     const phase=target?.phaseId || selected || activePhase;
     step.phaseId=phase;
-    step.documentStepId=step.documentSource?.display_step_id || step.documentSource?.step_id || target?.documentStepId ||
-      groups.get(phase).steps.at(-1).document_step_id;
+    step.documentStepId=step.documentSource?.phase_id || target?.documentStepId || groups.get(phase).steps.at(-1).id;
     step.documentStage=groups.get(phase).label;
     const index=workflow.indexOf(step);
     workflow.splice(index,1);
@@ -151,17 +150,27 @@ const DocumentDraft = (() => {
     const input=Array.from($("clarification-checklist").querySelectorAll("[data-doc-key]")).find(el=>el.dataset.docKey===key);
     if(input){ input.closest("details").open=true; input.focus(); input.scrollIntoView({block:"center"}); }
   }
+  // UI test values only; keep document references and method data untouched.
+  function draftDefault(field){
+    if(field.reference>0) return field.reference;
+    if(draft.name!=="花椒麻度检测" || draft.version!=="V017" ||
+       field.unit!=="mL" || field.source!=="user" || field.binding_allowed!==false) return null;
+    if(field.label==="标准液的甲醇加入量（单份）") return 10;
+    if(field.label==="空白对照液的甲醇加入量") return 5;
+    return null;
+  }
   function fields(panel){
     const fields=Object.entries(draft.parameters).filter(([,v])=>v.editable);
     const open=panel.querySelector("details")?.open;
     panel.hidden=!fields.length;
-    const defaults=fields.some(([,v])=>v.reference>0);
+    const defaults=fields.some(([,v])=>draftDefault(v)>0);
     const status=draft.clarifications.length?"待补 "+draft.clarifications.length+" 项":
       fields.some(([,v])=>v.value==null)?"可选用文档参考值":"已填写，可修改";
     panel.innerHTML=!fields.length?"":`<details class="doc-fields" ${open?"open":""}><summary>本次实验参数 · ${status}</summary>
-      ${fields.map(([key,v])=>`<label>${esc(v.step_id)} · ${esc(v.label)}
+      ${fields.map(([key,v])=>`<label>${esc(v.phase_id||v.step_id)} · ${esc(v.label)}
         <input type="number" step="any" min="0" data-doc-key="${esc(key)}" value="${esc(pending.get(key)??v.value??"")}"> ${esc(v.unit)}
-        ${v.reference>0?`（文档参考：约 ${esc(v.reference)} ${esc(v.unit)}）`:""}</label>`).join("")}
+        ${v.reference>0?`（文档参考：约 ${esc(v.reference)} ${esc(v.unit)}）`:
+          draftDefault(v)>0?`（仅供界面测试：${draftDefault(v)} mL）`:""}</label>`).join("")}
       ${defaults?'<button type="button" class="button" data-doc-defaults>一键填入草案默认值</button>':"<span>文档未给出参考用量，请手动填写。</span>"}
       <button type="button" class="button primary">应用实验参数</button></details>`;
     for(const input of panel.querySelectorAll("[data-doc-key]")) input.oninput=()=>pending.set(input.dataset.docKey,input.value);
@@ -169,13 +178,13 @@ const DocumentDraft = (() => {
     if(defaults) panel.querySelector("[data-doc-defaults]").onclick=()=>{
       let count=0;
       for(const input of panel.querySelectorAll("[data-doc-key]")){
-        const value=draft.parameters[input.dataset.docKey].reference;
+        const value=draftDefault(draft.parameters[input.dataset.docKey]);
         if(input.value || input.validity.badInput || !(value>0)) continue;
         input.value=String(value);
         pending.set(input.dataset.docKey,input.value);
         count++;
       }
-      showToast(count?`已填入 ${count} 项文档参考值，请核对后点击应用实验参数。`:"没有可填入的空白默认项，已填写内容保持不变。");
+      showToast(count?`已填入 ${count} 项草案默认值，请核对后点击应用实验参数。`:"没有可填入的空白默认项，已填写内容保持不变。");
     };
   }
   function submit(){
@@ -279,7 +288,9 @@ const DocumentDraft = (() => {
       parent.append(item);
       return {item,head,list};
     }
-    const references=new Map(draft.nodes.filter(n=>n.sample_step_id).map(n=>[n.step_id,n.sample_step_id]));
+    const references=new Map(draft.nodes.filter(n=>n.sample_step_id).map(n=>[
+      n.phase_id,draft.nodes.find(dest=>dest.step_id===n.sample_step_id && dest.kind==="action")?.phase_id
+    ]));
     for(const p of groups.values()){
       const {item:group,head,list}=branch(panel,p.id,p.id+"　"+p.label,"doc-group");
       group.dataset.docPhase=p.id;
@@ -290,25 +301,27 @@ const DocumentDraft = (() => {
       head.append(locate);
       const steps=workflow.filter(s=>s.phaseId===p.id);
       const branches=new Map();
+      const number=id=>id===p.id?id+".01":id;
       function section(id){
         if(!branches.has(id)){
-          const parts=p.steps.filter(s=>s.document_step_id===id);
-          const title=parts.map(s=>s.subtitle||s.label).join("；")||draft.source_steps[id]?.text||"补充操作";
-          const node=branch(list,p.id+":"+id,id+"　"+title,"doc-substep");
-          node.item.dataset.docStep=id;
+          const part=p.steps.find(s=>s.id===id);
+          const title=part?.subtitle||part?.label||"补充操作";
+          const node=branch(list,p.id+":"+id,number(id)+"　"+title,"doc-substep");
+          node.item.dataset.docStep=number(id);
           node.count=0;
           branches.set(id,node);
         }
         return branches.get(id);
       }
-      for(const s of p.steps) section(s.document_step_id);
+      for(const s of p.steps) section(s.id);
       for(const n of draft.nodes){
         if(groupByStep.get(n.phase_id)!==p.id || (!n.control && !n.criteria)) continue;
-        const list=section(n.step_id).list;
+        const list=section(n.phase_id).list;
         for(const label of n.criteria || [n.control.text]){
           const item=document.createElement("li");
-          item.className="flow-meta";
-          item.textContent=(n.criteria?"判断条件：":"流程要求：")+label;
+          const preparation=n.control?.type==="preparation";
+          item.className=preparation?"doc-warning":"flow-meta";
+          item.textContent=(preparation?"配制说明：":n.criteria?"判断条件：":"流程要求：")+label;
           list.append(item);
         }
       }
@@ -316,7 +329,7 @@ const DocumentDraft = (() => {
         const node=section(step.documentStepId);
         const card=cardsById.get(step.id);
         card.dataset.docPhase=p.id;
-        card.querySelector(".flow-index").textContent=step.documentStepId+"."+String(++node.count).padStart(2,"0");
+        card.querySelector(".flow-index").textContent=number(step.documentStepId)+"."+String(++node.count).padStart(2,"0");
         card.onclick=e=>{if(!e.target.closest("button,summary,.flow-main details")) select(p.id,false);};
         if(step.documentSource){
           const n=step.documentSource;
@@ -351,16 +364,16 @@ const DocumentDraft = (() => {
           button.onclick=()=>restore(n);
         }
         gap.querySelector(".flow-main").append(button);
-        const next=steps.find(s=>s.documentStepId===n.step_id && s.documentSource && rank.get(s.id)>rank.get(n.id));
+        const next=steps.find(s=>s.documentStepId===n.phase_id && s.documentSource && rank.get(s.id)>rank.get(n.id));
         const before=next && cardsById.get(next.id);
-        if(before) before.before(gap); else section(n.step_id).list.append(gap);
+        if(before) before.before(gap); else section(n.phase_id).list.append(gap);
       }
       for(const [id,node] of branches){
         const dest=references.get(id);
-        if(dest && branches.has(dest)){
+        if(dest && dest!==id && branches.has(dest)){
           const link=document.createElement("button");
           link.className="text-button";
-          link.textContent="取样：见 "+dest+"（仅取一次）";
+          link.textContent="取样：见 "+number(dest)+"（仅取一次）";
           link.onclick=()=>{
             const target=branches.get(dest).head;
             target.parentElement.open=true;

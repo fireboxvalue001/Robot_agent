@@ -14678,6 +14678,62 @@
       }
     },
     {
+      "id": "robot.meta.take_reference_material",
+      "version": "1.0.0",
+      "name": "按已确认方法取用标准品",
+      "category": "robot",
+      "description": "按已确认的取用方法取一份指定标准品，不包含配液、稀释或检测。",
+      "status": "interface_only",
+      "execution_policy": "interface_only",
+      "source": {
+        "type": "system_requirement",
+        "reference": "用户确认补充文档流程中未覆盖的标准品取用动作",
+        "sections": ["标准品取用"]
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["control_profile_id", "target_id", "method_id"],
+        "properties": {
+          "control_profile_id": {"type": "string", "minLength": 1},
+          "target_id": {"type": "string", "minLength": 1},
+          "method_id": {"type": "string", "minLength": 1}
+        }
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["taken"],
+        "properties": {"taken": {"type": "boolean"}}
+      },
+      "operation_tree": {
+        "type": "sequence",
+        "children": [
+          {
+            "instance_id": "action_01",
+            "type": "atomic_node",
+            "node_ref": "robot.action.take_reference_material",
+            "name": "按已确认方法取用标准品",
+            "source_type": "reserved_interface",
+            "execution_policy": "interface_only",
+            "parameter_bindings": {
+              "control_profile_id": "inputs.control_profile_id",
+              "target_id": "inputs.target_id",
+              "method_id": "inputs.method_id"
+            }
+          }
+        ]
+      },
+      "precondition_refs": ["instrument.basic_operation.ready"],
+      "physical_requirements": ["标准品身份、取用方法和用量均已核实，控制配置与实际设备已验证。"],
+      "capability_boundary": {
+        "allowed": ["仅编排一次标准品取用"],
+        "forbidden": ["推测取用方式或剂量", "将编排视为取用完成或允许执行"]
+      },
+      "failure_policy": {"default_action": "stop", "max_retries": 0},
+      "extensions": {"operation_granularity": "single_action", "hardware_binding": "pending"}
+    },
+    {
       "id": "robot.meta.verify_identifier",
       "version": "1.0.0",
       "name": "核对指定对象的编号",

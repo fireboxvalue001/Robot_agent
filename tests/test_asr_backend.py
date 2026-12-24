@@ -30,7 +30,7 @@ class AsrBackendTests(unittest.TestCase):
         self.assertEqual(operations["libraryId"], "autolab.vd10.meta_operations")
         self.assertEqual(operations["libraryVersion"], "1.14.0")
         self.assertTrue(operations["checksum"].startswith("sha256:"))
-        self.assertEqual(len(operations["metaOperations"]), 135)
+        self.assertEqual(len(operations["metaOperations"]), 136)
 
         spatial = get_spatial_location_capabilities()
         self.assertEqual(spatial["libraryId"], "autolab.multifloor_building")

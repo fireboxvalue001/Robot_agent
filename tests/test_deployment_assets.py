@@ -79,7 +79,7 @@ class DeploymentAssetTests(unittest.TestCase):
                         raise
                     time.sleep(0.1)
             self.assertEqual(result["status"], "passed")
-            self.assertEqual(result["operations"], 135)
+            self.assertEqual(result["operations"], 136)
             for path, policy in [("/", "no-store"), ("/app.js?v=65", "no-cache"),
                                  ("/extraction-flow.js?v=15", "no-cache"),
                                  ("/data/meta-operations.json", "no-store")]:
@@ -88,9 +88,9 @@ class DeploymentAssetTests(unittest.TestCase):
                     if path == "/":
                         html = response.read().decode("utf-8")
                         self.assertIn("app.js?v=79", html)
-                        self.assertIn("document-draft.js?v=11", html)
+                        self.assertIn("document-draft.js?v=13", html)
                         self.assertIn("workflow-docs.css?v=10", html)
-                        self.assertIn("agent-harness.js?v=9", html)
+                        self.assertIn("agent-harness.js?v=10", html)
                         self.assertIn("extraction-flow.js?v=21", html)
                         self.assertIn("extraction-flow.css?v=9", html)
             request = urllib.request.Request(
