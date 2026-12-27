@@ -36,6 +36,278 @@ class DocumentTests(unittest.TestCase):
         flow=api.analyze('其他检测','V101',blocks,[])
         return api.match_document(flow)
 
+    def test_shared_projection_and_bounded_review(self):
+        from tests.test_agent_harness import fake_model
+        blocks={'S1-段落1':'P01 核对质量','S1-段落2':'操作：计算实际样品质量m＝m₁－m₀，并确认结果大于零。'
+                '两次称量须保持可比较条件。将质量和样品标识关联保存。不得虚构记录。'
+                '等待样品冷却至室温，不用固定时间替代实际冷却状态。'}
+        flow=api.analyze('原料质量复核','V101',blocks,[])
+        lines=[p.text for p in Document(io.BytesIO(api.word(flow))).paragraphs]
+        self.assertTrue(any(line.startswith('记录要求') and '关联保存' in line for line in lines))
+        self.assertFalse(any(line[:1].isdigit() and ('可比较' in line or '固定时间' in line) for line in lines))
+        plan=api.compose(flow,['P01'])
+        graph=[step['subtitle'] for step in plan['phases']]
+        self.assertTrue(any('计算' in t and '大于零' in t for t in graph))
+        self.assertFalse(any('可比较' in t or '固定时间' in t or '关联保存' in t for t in graph))
+        self.assertTrue(any(n.get('control',{}).get('type')=='record' for n in plan['nodes']))
+        config=SimpleNamespace(profiles={'default':{'model':'stub'}})
+        with patch('backend.workflow_docs.compose.gateway_config',return_value=config), patch(
+                'backend.workflow_docs.compose.generate',side_effect=fake_model):
+            assisted=api.compose(flow,['P01'],'default')
+        for key in ('phases','nodes','parameters'):
+            self.assertEqual(plan[key],assisted[key])
+        self.assertTrue(all(a['status']=='completed' for a in assisted['agents'].values()))
+
+    def test_destination_and_additional_reagent_have_different_owners(self):
+        def plan(line):
+            flow=api.analyze('水质检测','V101',{'S1-段落1':'P01 移液','S1-段落2':'操作：'+line},[])
+            return api.compose(flow,['P01'])
+        result=plan('另行收集后续滤液，从中准确移取2 mL，加入50 mL容量瓶。')
+        self.assertEqual([n['operation_id'] for n in result['nodes'] if n['kind']=='action'],
+                         ['robot.meta.transfer_liquid'])
+        self.assertIn('收集体积',result['nodes'][0]['prerequisite']['text'])
+        self.assertEqual([p['value'] for p in result['parameters'].values()],[2])
+        self.assertEqual(len(result['phases']),1)
+        separate=plan('移取2 mL，加入3 mL水。')
+        self.assertEqual([p['value'] for p in separate['parameters'].values()],[2,3])
+
+    def test_duplicate_model_keys_cannot_override_review_choices(self):
+        config=SimpleNamespace(profiles={'default':{'model':'stub'}})
+        flow=api.analyze('清洗','V101',{'S1-段落1':'P01 清洗','S1-段落2':'操作：将称量瓶清洗干净。'},[])
+        with patch('backend.workflow_docs.compose.gateway_config',return_value=config), patch(
+                'backend.workflow_docs.compose.generate',return_value=('{"views":[],"views":[]}',{})), patch(
+                'backend.workflow_docs.compose.materialize') as materialize:
+            plan=api.compose(flow,['P01'],'default')
+            materialize.assert_not_called()
+        self.assertFalse(plan['execution_allowed'])
+        self.assertTrue(all(a['status']=='failed' for a in plan['agents'].values()))
+
+    def test_missing_method_never_becomes_a_model_choice(self):
+        text='准备不加样品、用于检测对照的空白液。'
+        row=self.match_text('P01 试剂准备\n操作：'+text)['requirements'][0]
+        self.assertTrue(row['method_gap'])
+        self.assertEqual(row['resolution'],'internal')
+        row['candidates']=['test']
+        with patch('backend.workflow_docs.skills.gateway_config',return_value=SimpleNamespace(profiles={'m':{}})), patch(
+                'backend.workflow_docs.skills.generate') as model:
+            self.assertEqual(decide([row],{'test':{}},'m'),[])
+            model.assert_not_called()
+
+    def test_text_and_upload_share_composition(self):
+        text = '称取约2 g样品。\n加入约50 mL甲醇。\n搅拌均匀。\n搅拌均匀。\n使用无法识别的装置处理样品。'
+        upload = self.plan(self.create(text))
+        typed = api.compose_text(api.TextTask(name='花椒麻度检测', text=text))
+        for key in ('phases','nodes','parameters','clarifications','ordering','internal_reviews',
+                    'capability','questions','sentence_parts','execution_allowed','physical_ready'):
+            self.assertEqual(upload[key], typed[key], key)
+        self.assertFalse(typed['execution_allowed'])
+        self.assertTrue(typed['nodes'])
+        self.assertEqual(api.current(typed['name'],typed['version'])['sources'][0]['name'],'输入框.txt')
+
+    def test_input_reuses_active_document_by_name_or_alias_without_reparsing(self):
+        from tests.test_agent_harness import fake_model
+        from backend.planner.scenarios import catalog
+        gateway=SimpleNamespace(api_key='stub',profiles={'default':{'model':'stub'}})
+        entries=[e for e in catalog() if e['enabled'] and not e.get('input_method')]
+        cases=[(e['aliases'][0],e['name']) for e in entries]+[('自定义流程甲','自定义流程甲')]
+        for title,query in cases:
+            with self.subTest(title=title):
+                flow=api._generate(title,[('method.txt','称量样品。\n搅拌均匀。\n搅拌均匀。'.encode())],1,'',False,'')
+                with patch.object(api,'_generate',side_effect=AssertionError('unexpected reparse')), \
+                     patch.object(api,'gateway_config',return_value=gateway), \
+                     patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
+                     patch('backend.workflow_docs.compose.generate',side_effect=fake_model):
+                    for profile in ('','default'):
+                        expected=self.plan(flow,profile)
+                        typed=api.compose_text(api.TextTask(text='执行一次完整的'+query+'实验',profile=profile))
+                        for key in ('name','version','source_digest','phases','nodes','parameters',
+                                    'sentence_parts','ordering','review_snapshot','capability'):
+                            self.assertEqual(typed[key],expected[key],key)
+                        self.assertFalse(typed['execution_allowed'])
+                        if profile:
+                            self.assertTrue(all(v['status']=='completed' for v in typed['agents'].values()))
+                        else:
+                            self.assertNotIn('agents',typed)
+                self.assertEqual(api.versions(title),[flow['version']])
+
+    def test_named_input_ignores_removed_and_generated_versions(self):
+        title='油脂抽提'
+        first=api._generate(title,[('一.txt','称量样品。'.encode())],1,'',False,'')
+        second=api._generate(title,[('二.txt','搅拌均匀。'.encode())],1,'',False,'')
+        api._generate(title,[('输入框.txt','非方法。'.encode())],1,'',False,'')
+        task=api.TextTask(text='油脂提取')
+        self.assertEqual(api.compose_text(task)['source_digest'],api.digest(second))
+        api.remove_version(title,second['version'])
+        self.assertEqual(api.compose_text(task)['source_digest'],api.digest(first))
+        self.assertEqual(api.compose_text(api.TextTask(text='模拟油脂提取'))['scenario_id'],'soxhlet_simulation')
+        custom=api.compose_text(api.TextTask(text='油脂提取，只做称量。'))
+        self.assertNotEqual(custom['source_digest'],api.digest(first))
+
+    def test_registered_name_bypasses_document_parsing(self):
+        with patch.object(api,'_generate',side_effect=AssertionError('unexpected reparse')):
+            plan=api.compose_text(api.TextTask(text='进行花椒麻度检测'))
+        from collections import Counter
+        self.assertEqual(plan['version'],'V017')
+        self.assertEqual([p['source_title'] for p in plan['phases'] if p['id'].endswith('.01') or '.' not in p['id']],
+                         ['配制标准液和空白对照液','处理样品、取样并补足体积','过滤并移取滤液',
+                          '设置检测波长并测量样品','建立浓度与吸光度的对应关系','根据测量结果换算含量'])
+        self.assertEqual(list(Counter(p['source_phase'] for p in plan['phases']).values()),[3,6,4,2,1,1])
+        self.assertEqual(plan['phases'][9]['subtitle'],'用滤纸过滤已补足体积的溶液')
+        self.assertEqual(sum(n['kind']=='action' for n in plan['nodes']),29)
+        self.assertFalse(any(n['kind']=='gap' for n in plan['nodes']))
+
+    def test_registered_names_use_complete_definitions_in_both_modes(self):
+        from backend.planner.scenarios import catalog, load_config
+        from backend.workflow_docs.compose import review_context
+        from backend.workflow_docs.scenario_reference import resolve_name
+        from tests.test_agent_harness import decision_for
+
+        gateway=SimpleNamespace(api_key='stub',profiles={'default':{}})
+        for entry in catalog():
+            if not entry['enabled']:
+                continue
+            self.assertEqual(resolve_name(entry['name'],'文字任务')['id'],entry['id'])
+            for alias in entry.get('aliases',[]):
+                self.assertEqual(resolve_name('执行一次完整的'+alias+'实验','文字任务')['id'],entry['id'])
+            with self.subTest(scene=entry['id']):
+                config=load_config(entry['id'])
+                expected=config.get('nodes',config.get('operations'))
+                with patch('backend.agent_harness.models.chat') as chat:
+                    offline=api.compose_text(api.TextTask(text=entry['name']))
+                    chat.assert_not_called()
+                with patch.object(api,'gateway_config',return_value=gateway), \
+                     patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
+                     patch('backend.workflow_docs.compose.generate',
+                           side_effect=lambda g,p,msg:(json.dumps(decision_for(msg)),{})) as generate:
+                    ai=api.compose_text(api.TextTask(text=entry['name'],profile='default'))
+                self.assertEqual(generate.call_count,4)
+                self.assertTrue(all(a['status']=='completed' for a in ai['agents'].values()))
+                for role in ('decomposition','capability','ordering'):
+                    self.assertFalse(ai['agents'][role]['output']['findings'])
+                self.assertNotIn('agents',offline)
+                self.assertEqual(ai['phases'],offline['phases'])
+                self.assertEqual(ai['nodes'],offline['nodes'])
+                if entry.get('input_method'):
+                    method=json.loads((api.ROOT/entry['input_method']).read_bytes())
+                    document=api.compose(method,[p['id'] for p in method['phases']])
+                    for key in ('phases','nodes','parameters','review_snapshot'):
+                        self.assertEqual(offline[key],document[key])
+                    self.assertFalse(ai['execution_allowed'])
+                    continue
+                self.assertEqual(len(ai['phases']),len(config.get('phases',expected)))
+                self.assertTrue(all(n['phase_id'] in {p['id'] for p in ai['phases']} for n in ai['nodes']))
+                self.assertFalse(any('超时或异常 →' in p['subtitle'] or '{{' in p['subtitle']
+                                     for p in ai['phases']))
+                self.assertEqual([n.get('operation_id') for n in expected],
+                                 [n.get('operation_id') for n in ai['nodes']])
+                for original,node in zip(expected,ai['nodes']):
+                    for key in original:
+                        if key=='next' or key.startswith('on_'):
+                            self.assertEqual(node['routes'][key],original[key])
+                self.assertFalse(ai['execution_allowed'])
+                self.assertFalse(offline['execution_allowed'])
+                self.assertTrue(review_context(ai['review_snapshot'])['hard_checks']['passed'])
+
+    def test_registered_steps_cannot_restore_disabled_operations_or_change_routes(self):
+        from backend.workflow_docs import scenario_reference
+        from backend.workflow_docs.compose import review_context
+        library=scenario_reference.active_operations()
+        library.pop('robot.meta.envelop_grasp')
+        with patch.object(scenario_reference,'active_operations',return_value=library):
+            plan=api.compose_text(api.TextTask(text='样品定时静置'))
+        gap=next(n for n in plan['nodes'] if n['id']=='pick')
+        self.assertEqual(gap['kind'],'gap')
+        self.assertNotIn('operation_id',gap)
+        snapshot=plan['review_snapshot']
+        snapshot['nodes'][0]['routes']['next']='complete'
+        with self.assertRaises(ValueError):
+            review_context(snapshot)
+
+    def test_registered_audits_detect_changed_operations_and_routes(self):
+        from backend.agent_harness import decomposition, document_audit
+        plan=api.compose_text(api.TextTask(text='样品定时静置'))
+        pick=next(n for n in plan['nodes'] if n['id']=='pick')
+        pick['operation_id']='other'
+        pick['routes']['next']='complete'
+        questions=decomposition.contract({'workflow':plan})['questions']
+        self.assertTrue(any(q['errors'] for q in questions if 'pick' in q['node_ids']))
+        errors,_=document_audit.review(plan,'ordering',{})
+        self.assertTrue(any('pick' in error['step_ids'] for error in errors))
+
+    def test_registered_parameter_edits_must_respect_definition(self):
+        from copy import deepcopy
+        from backend.workflow_docs.compose import review_context
+        plan=api.compose_text(api.TextTask(text='样品定时静置'))
+        snapshot=plan['review_snapshot']
+        snapshot['parameters']['sample_name']['value']='测试样品'
+        snapshot['parameters']['hold_seconds']['value']=30
+        review_context(deepcopy(snapshot))
+        for key,value in [('hold_seconds',0.5),('hold_seconds',86401),('storage_mode','未知方式')]:
+            bad=deepcopy(snapshot)
+            bad['parameters'][key]['value']=value
+            with self.assertRaises(ValueError):
+                review_context(bad)
+
+    def test_partial_registered_task_is_not_a_full_run(self):
+        from backend.workflow_docs.scenario_reference import resolve_name
+        for text in ['不进行油脂提取','模拟油脂提取，只做前处理','样品定时静置 5 分钟','VD10检测并称量']:
+            self.assertIsNone(resolve_name(text,'文字任务'))
+        self.assertEqual(resolve_name('油脂提取','文字任务')['id'],'leather_fat_extraction')
+        self.assertEqual(resolve_name('模拟油脂提取','文字任务')['id'],'soxhlet_simulation')
+
+    def test_pepper_partial_and_custom_requests_do_not_expand(self):
+        for text in ['花椒麻度检测，只完成样品前处理','花椒麻度检测\n称量样品。','不进行花椒麻度检测']:
+            with self.subTest(text=text):
+                plan=api.compose_text(api.TextTask(text=text))
+                self.assertNotIn('scenario_id',plan)
+                self.assertEqual(api.current(plan['name'],plan['version'])['sources'][0]['name'],'输入框.txt')
+
+    def test_reuse_requires_unchanged_evidence_and_complete_order(self):
+        flow = self.create('称量样品。\n加入约50 mL甲醇。')
+        order = [p['id'] for p in flow['phases']]
+        args = (flow['name'],flow['version'])
+        signature = api.draft(*args,order)['source_digest']
+        plan = api.compose_document(*args,api.DocumentPlan(order=order,expected_digest=signature))
+        self.assertEqual(plan['source_digest'],signature)
+        for keys, expected, status in [(order,'0'*64,409), (order+order,signature,422)]:
+            with self.assertRaises(HTTPException) as caught:
+                api.compose_document(*args,api.DocumentPlan(order=keys,expected_digest=expected))
+            self.assertEqual(caught.exception.status_code,status)
+
+    def test_scoped_reuse_requires_its_dependencies_and_preserves_archive(self):
+        flow = self.create('P01 准备\n操作：称量样品。\nP02 混合\n前序步骤：P01。\n操作：搅拌均匀。\n'
+                           'P03 观察\n前序步骤：P02。\n操作：观察颜色。')
+        order = [p['id'] for p in flow['phases']]
+        args = (flow['name'], flow['version'])
+        def scoped(ids, signature=api.digest(flow)):
+            return api.compose_document(*args,api.DocumentPlan(
+                order=order,expected_digest=signature,selected_phases=ids))
+        plan = scoped(['P01','P02'])
+        self.assertEqual({p['source_phase'] for p in plan['phases']},{'P01','P02'})
+        self.assertFalse(plan['execution_allowed'])
+        self.assertEqual(api.current(*args),flow)
+        for ids in [['P02'],['P01','P01'],['P99']]:
+            with self.assertRaises(HTTPException):
+                scoped(ids)
+        with self.assertRaises(HTTPException):
+            scoped(['P01'],None)
+
+    def test_text_task_rejects_empty_or_privileged_fields(self):
+        for payload in [dict(text='  '), dict(text='称量样品',execution_allowed=True),
+                        dict(text='称量样品',nodes=[]), dict(text='a'*60001)]:
+            with self.assertRaises(ValueError):
+                api.TextTask(**payload)
+        with self.assertRaises(HTTPException):
+            api.compose_text(api.TextTask(text='称量样品。',name='../escape'))
+        with patch.object(api,'gateway_config',return_value=SimpleNamespace(api_key='')):
+            with self.assertRaisesRegex(HTTPException,'统一 API 配置'):
+                api.compose_text(api.TextTask(text='称量样品。',profile='default'))
+        with patch.object(api,'gateway_config',return_value=SimpleNamespace(api_key='test',profiles={'default':{}})), \
+             patch.object(api,'analyze',side_effect=ValueError('模型结果未通过校验')):
+            with self.assertRaises(HTTPException):
+                api.compose_text(api.TextTask(text='称量样品。',profile='default'))
+        self.assertEqual(api.versions('文字任务'),[])
+
     def test_instrument_nouns_and_prior_results_are_not_actions(self):
         result=self.match_text('使用称量设备称量并记录所取样品的重量。')
         self.assertEqual([c['operation_id'] for c in result['calls']],['robot.meta.read_balance_mass'])
@@ -823,6 +1095,57 @@ class DocumentTests(unittest.TestCase):
         self.assertIn('35°C',alternate['水浴加热'])
         self.assertIn('12分钟',alternate['搅拌'])
         self.assertIn('原文',reading(text[:-1]+'，如有异常则停止。'))
+
+    def test_optical_loads_are_unconfirmed_external_checks_in_both_modes(self):
+        from tests.test_agent_harness import fake_model
+        config=SimpleNamespace(profiles={'default':{'model':'stub'}})
+        for blank in ('装入规定的处理甲醇空白，设置空白参比。','装入空白对照液，设置参比。'):
+            flow=api.analyze('水质测量','V101',{'a':'P01 光度测量',
+                'b':'操作：'+blank+'再按仪器方法装入样液，读取并记录吸光度A。'},[])
+            with patch('backend.workflow_docs.compose.gateway_config',return_value=config), patch(
+                    'backend.workflow_docs.compose.generate',side_effect=fake_model):
+                offline=api.compose(flow,['P01'])
+                assisted=api.compose(flow,['P01'],'default')
+            self.assertEqual(offline['nodes'],assisted['nodes'])
+            self.assertEqual(assisted['agents']['capability']['output']['verdict'],'pass')
+            self.assertFalse(offline['execution_allowed'])
+            self.assertFalse(offline['physical_ready'])
+            self.assertFalse(offline['capability']['missing_operations'])
+            active=[n for n in offline['nodes'] if n['kind']!='note']
+            self.assertEqual([n.get('check') or n.get('operation_id') for n in active],[
+                'external_blank_cuvette_loaded','uv_spectrophotometer.meta.set_blank',
+                'external_sample_cuvette_loaded','uv_spectrophotometer.meta.read_absorbance'])
+            for guard,call in zip(active[::2],active[1::2]):
+                self.assertEqual(guard['phase_id'],call['phase_id'])
+                self.assertEqual(guard['kind'],'guard')
+                self.assertEqual(guard['prerequisite']['owner'],'external')
+                self.assertIs(guard['prerequisite']['confirmed'],False)
+
+    def test_non_parameter_requirements_stay_in_signed_review(self):
+        from backend.workflow_docs.compose import review_context
+        flow=api.analyze('材料检测','V101',{'a':'P01 准备',
+            'b':'操作：核对材料和批号，明确样品标识。准备不加样品、用于检测对照的空白液。',
+            'c':'P02 测量','d':'操作：装入样液，读取吸光度。'},[])
+        plan=api.compose(flow,['P01','P02'])
+        snapshot=plan['review_snapshot']
+        prerequisites=[n['prerequisite'] for n in snapshot['nodes'] if n.get('prerequisite')]
+        self.assertEqual([p['owner'] for p in prerequisites],['preparation','method','external'])
+        self.assertFalse(any(p['confirmed'] for p in prerequisites))
+        self.assertEqual(plan['clarifications'],[])
+        self.assertFalse(plan['execution_allowed'])
+        prerequisites[-1]['confirmed']=True
+        with self.assertRaisesRegex(ValueError,'草案已变化'):
+            review_context(snapshot)
+
+    def test_loading_requires_an_unambiguous_matching_call(self):
+        for text in ('机械臂装入样液，读取吸光度。','装入2 mL样液，读取吸光度。',
+                     '装入样液，设置空白参比。','装入空白液，读取吸光度。','装入样液。',
+                     '装入样液。读取吸光度。','装入样液，读取荧光强度。'):
+            with self.subTest(text=text):
+                mapping=self.match_text('P01 测量\n操作：'+text)
+                load=next(r for r in mapping['requirements'] if r['verb']=='装入')
+                self.assertNotIn('check',load)
+                self.assertEqual(load['status'],'能力缺失')
 
     def test_measurement_note_and_blank_are_reader_facing(self):
         note='结果换算使用这个实际质量，不使用目标质量或“约0.1 g”替代。'

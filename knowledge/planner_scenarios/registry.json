@@ -3,7 +3,10 @@
   "scenarios": [
     {
       "id": "vd10_single_sample_demo",
+      "editable_fields": ["sample_id", "operator"],
+      "input_fields": {"sample_id": {"type": "string", "label": "样品编号"}, "operator": {"type": "string", "label": "操作员"}},
       "name": "VD10单样品检测",
+      "aliases": ["VD10检测", "VD10单样检测"],
       "engine": "legacy_linear",
       "file": "knowledge/planner_scenarios/vd10_single_sample.json",
       "enabled": true,
@@ -23,7 +26,10 @@
     },
     {
       "id": "liquid_transfer_demo",
+      "editable_fields": ["source_object_name", "target_object_name", "volume_ml"],
+      "input_fields": {"source_object_name": {"type": "string", "label": "来源容器名称"}, "target_object_name": {"type": "string", "label": "目标容器名称"}, "volume_ml": {"type": "number", "label": "移液体积", "unit": "mL"}},
       "name": "容器间定量移液",
+      "aliases": ["定量移液", "容器间移液"],
       "engine": "legacy_linear",
       "file": "knowledge/planner_scenarios/liquid_transfer.json",
       "enabled": true,
@@ -39,6 +45,7 @@
     {
       "id": "leather_fat_extraction",
       "name": "实验室皮革油脂抽提",
+      "aliases": ["皮革油脂提取", "皮革油脂抽提", "实验室皮革油脂提取", "实验室油脂提取", "实验室油脂抽提", "油脂抽提", "油脂提取", "索氏提取", "索氏抽提"],
       "engine": "conditional",
       "file": "knowledge/planner_scenarios/leather_extraction.json",
       "scope_catalog": "knowledge/planner_scenarios/leather_scope.json",
@@ -59,7 +66,9 @@
     },
     {
       "id": "sample_hold_config",
+      "editable_fields": ["sample_name", "target_location", "hold_seconds", "storage_mode"],
       "name": "样品定时静置",
+      "aliases": ["静置登记示例", "样品静置"],
       "engine": "conditional",
       "file": "knowledge/planner_scenarios/sample_hold.json",
       "enabled": true,
@@ -74,7 +83,9 @@
     },
     {
       "id": "vd10_screen_prepare",
+      "editable_fields": ["sample_id", "operator"],
       "name": "VD10屏幕测试信息填写",
+      "aliases": ["VD10屏幕测试信息准备", "VD10界面测试信息填写", "VD10测试信息填写"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/vd10_screen_prepare.json",
@@ -88,7 +99,9 @@
     },
     {
       "id": "vd10_screen_query",
+      "editable_fields": ["sample_id"],
       "name": "VD10屏幕历史结果查询",
+      "aliases": ["VD10历史结果查询", "VD10屏幕结果查询", "VD10界面历史结果查询"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/vd10_screen_query.json",
@@ -103,6 +116,7 @@
     {
       "id": "vd10_screen_quality",
       "name": "VD10屏幕质量状态查看",
+      "aliases": ["VD10质量状态查看", "VD10屏幕质控查看", "VD10界面质量状态查看"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/vd10_screen_quality.json",
@@ -120,6 +134,7 @@
     {
       "id": "vd10_screen_robot_quality",
       "name": "VD10机械臂触屏质量状态查看",
+      "aliases": ["机械臂VD10触屏质量状态查看", "VD10机械臂触屏质控查看"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/vd10_screen_robot_quality.json",
@@ -133,7 +148,9 @@
     },
     {
       "id": "wet_detection_demo",
+      "editable_fields": ["sample_ml", "diluent_ml", "mix_s"],
       "name": "湿式检测清水测试",
+      "aliases": ["湿式检测", "清水前处理", "湿式检测最小实物测试", "湿式检测清水前处理"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/wet_detection_demo.json",
@@ -151,7 +168,9 @@
     },
     {
       "id": "wet_powder_demo",
+      "editable_fields": ["target_g"],
       "name": "湿式检测独立定量加料",
+      "aliases": ["独立定量加料", "湿式检测定量加料", "湿式检测粉末加料", "湿式检测颗粒加料"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/wet_powder_demo.json",
@@ -168,6 +187,7 @@
     {
       "id": "soxhlet_simulation",
       "name": "模拟油脂抽提（索氏提取器）",
+      "aliases": ["模拟油脂抽提", "模拟油脂提取", "模拟油脂提取（索氏提取器）", "油脂提取模拟", "油脂抽提模拟", "模拟索氏提取", "模拟索氏抽提", "索氏提取模拟", "索氏抽提模拟"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/soxhlet_simulation.json",
@@ -181,7 +201,10 @@
     },
     {
       "id": "huajiao_madu_detection",
+      "input_method": "knowledge/planner_scenarios/input_methods/huajiao_v017.json",
       "name": "花椒麻度检测（紫外分光光度法）",
+      "aliases": ["花椒麻度检测", "花椒麻度测定"],
+      "editable_fields": ["sample_target_g", "methanol_ml"],
       "engine": "conditional",
       "enabled": true,
       "file": "knowledge/planner_scenarios/huajiao_madu_detection.json",

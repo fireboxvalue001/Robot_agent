@@ -2,7 +2,7 @@
 import time
 from dataclasses import dataclass, field
 
-from ..llm_config import ModelProfile as Profile, get_connection
+from ..llm_config import ModelProfile as Profile, default_profile, get_connection
 from ..llm_transport import chat
 
 
@@ -20,6 +20,9 @@ class Gateway:
 def gateway_config():
     config = get_connection()
     profiles = config.public()['profiles']
+    # Older server files can name the active profile without a "default" entry.
+    if profiles.get('default', {}).get('model') != config.default_model:
+        profiles['default'] = default_profile(config)
     if config.entries:
         for key, profile in profiles.items():
             profile['connection_id'] = config.active_id if key == 'default' else key

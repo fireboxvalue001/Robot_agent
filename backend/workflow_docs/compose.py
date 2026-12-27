@@ -6,6 +6,9 @@ import math
 import re
 from collections import defaultdict
 
+from .semantics import projected, destination, classify, visible
+from .structure import unique
+
 from ..agent_harness.checks import prompt_context, validate_agent_output
 from ..agent_harness.contracts import AGENTS, MAX_DOCUMENT_STEPS
 from ..agent_harness.decisions import contracts, materialize, response_schema
@@ -64,7 +67,7 @@ def bind_quantity(node, row, operation, fields):
         text=bath_temperature_text(text)
     if unit=='mL':
         # Separate independent volume requests without borrowing a neighbouring target.
-        chunks=re.split(r'[，,；;](?=\s*(?:再|然后)?(?:加入|移取|收集|定容|补足至|用[^，。；]{1,10}定容))',text)
+        chunks=re.split(r'[，,；;](?=\s*(?:再|然后|从中)?(?:准确|精确)?(?:加入|移取|收集|定容|补足至|用[^，。；]{1,10}定容))',text)
         local=[part for part in chunks if row['verb'] in part]
         if len(local)==1:
             text=local[0]
@@ -119,7 +122,7 @@ def clauses(text):
             if depth or char not in '，,；;':
                 continue
             left=text[start:i].rstrip()
-            if left.endswith(('前','后','时','直到','其中','例如')):
+            if destination(left,text[i+1:]) or left.endswith(('前','后','时','直到','其中','例如')):
                 continue
             parallel=PURPOSE.search(left) and (NEW_PURPOSE.match(text,i+1) or
                 re.match(r'\s*(?:另|再|并)?(?:准备|配制|制备)[^，,；;。]+',text[i+1:]))
@@ -246,13 +249,19 @@ def presentation_steps(phases, rows):
         conditions=[plain(t) for t in phase.get('conditions',[]) if t not in source_text
                     and not HIDDEN.search(t) and not INTERNAL.search(t) and not re.search('待确认|待核对|设备就绪',t)]
         units=[]
-        for step in phase['instructions']:
-            group=by_step[step['id']]
+        attached=[]
+        for role,step,body,checks in projected(phase['instructions']):
+            group=list(by_step[step['id']])
+            if role in ('前提','注意','注意要点','记录要求'):
+                attached.extend((r,len(units)-1) for r in group)
+                continue
+            for check in checks:
+                group.extend(dict(r,offset=len(body)-1) for r in by_step[check['id']])
             if group and all(r['kind']=='非操作内容' for r in group):
                 continue
-            pieces=list(clauses(step['text']))
+            pieces=list(clauses(body))
             for i,(offset,text) in enumerate(pieces):
-                end=pieces[i+1][0] if i+1<len(pieces) else len(step['text'])+1
+                end=pieces[i+1][0] if i+1<len(pieces) else len(body)+1
                 selected=[r for r in group if offset<=r.get('offset',0)<end]
                 if offset or re.match(r'(使用|用|采用)',text):
                     operations=[oid for row in selected for oid in row.get('operation_ids',[])]
@@ -294,6 +303,11 @@ def presentation_steps(phases, rows):
                 conditions=phase.get('conditions',[]),inputs=phase.get('inputs',[]),output=phase['output'],
                 notes=phase.get('notes',[]),links=phase.get('input_links',[]),
                 branches=step.get('branch_evidence',[]) if step else []))
+        for row,index in attached:
+            owner=views[min(start+max(0,index),len(views)-1)]
+            target[row['id']]=(owner['id'],row['context'])
+            if row['verb']=='注意' and re.search('不得|严禁|禁止|不允许|不可超过',row['context']):
+                owner['subtitle']+='（'+row['context'].rstrip('。；')+'）'
         deps=phase['requires']
         clarify_steps(views[start:],phase,outputs.get(deps[0],'') if len(deps)==1 else '')
         outputs[pid]=phase['output'] or ''
@@ -320,13 +334,16 @@ def review_signature(plan):
 def review_snapshot(plan,scope):
     snapshot = {k:plan[k] for k in ('source_type','name','version','source_digest','knowledge_sha256',
                                     'parameters','ordering','order_evidence','execution_allowed')}
+    if 'scenario_id' in plan:
+        snapshot['scenario_id']=plan['scenario_id']
     snapshot['scope'] = scope
     snapshot['sentence_parts']=plan['sentence_parts']
     snapshot['phases'] = [{k:p[k] for k in ('id','document_step_id','source_phase','source_title','label','subtitle','requires')}
                           for p in plan['phases']]
     snapshot['nodes'] = [{k:n[k] for k in ('id','kind','phase_id','label','operation_id','operation_version',
-                                          'requires','arguments','prerequisites','step_id','requirement_id',
-                                          'control','criteria','requires_feedback','display_step_id') if k in n}
+                                          'requires','arguments','prerequisites','prerequisite','step_id','requirement_id',
+                                          'control','criteria','requires_feedback','display_step_id','routes','source_kind','completion_check','duration_ref',
+                                          'minimum_count_ref','guard','check','condition') if k in n}
                          for n in plan['nodes']]
     snapshot['signature'] = review_signature(snapshot)
     return snapshot
@@ -338,7 +355,7 @@ def document_context(plan,library,scope):
     scenario = dict(name=plan['name'],nodes=plan['nodes'],parameters=plan['parameters'],
                     phases=[dict(id=p['id'],label=p['label'],diagram={'subtitle':p['subtitle']})
                             for p in plan['phases']])
-    knowledge = runtime_rules(scenario_id=SCOPES.get(scope))
+    knowledge = runtime_rules(scenario_id=SCOPES.get(scope,scope if plan.get("scenario_id") else None))
     issues = conflicts(plan)
     return dict(workflow=plan,task=plan['name'],scenario=scenario,library=library,knowledge=knowledge,
                 hard_checks=dict(passed=not issues,issues=issues,execution_allowed=False),decision_contracts={})
@@ -358,8 +375,15 @@ def review_context(plan):
                 continue
             if value is None:
                 plan['clarifications'].append(dict(kind='parameter',field=key,label=field['label']))
+            elif field.get('type')=='string':
+                if (not isinstance(value,str) or not value.strip() or len(value)>field.get('maxLength',100)
+                        or ('enum' in field and value not in field['enum'])):
+                    raise ValueError(field['label']+'填写不符合场景要求。')
             elif type(value) not in (int,float) or not 0 < value < math.inf:
                 raise ValueError('实验用量必须是正数。')
+            elif (value<field.get('minimum',0) or value>field.get('maximum',math.inf)
+                  or (field.get('integer') and value%1)):
+                raise ValueError(field['label']+'超出场景允许范围。')
     operations=active_operations()
     used=set()
     for node in plan['nodes']:
@@ -377,7 +401,7 @@ def model_review(plan, library, profile, scope):
     """Same restricted role contracts as registered plans, with document-owned view options."""
     gateway = gateway_config()
     if profile not in gateway.profiles:
-        raise ValueError('请选择可用的模型配置或本地整理')
+        raise ValueError('模型不可用，请检查统一 API 配置中的默认模型')
     context = document_context(plan,library,scope)
     stages = {}
     for role in AGENTS:
@@ -396,7 +420,7 @@ def model_review(plan, library, profile, scope):
             failure = '模型未按规定的选项返回结果'
             if len(raw.encode())>200000:
                 raise ValueError('返回过长')
-            answer = materialize(json.loads(raw),contract,role,context)
+            answer = materialize(json.loads(raw,object_pairs_hook=unique),contract,role,context)
             validate_agent_output(role,answer,context)
             stages[role] = dict(status='completed',output=answer.model_dump(),usage=usage,
                                 prompt_sha256=digest(content))
@@ -432,7 +456,13 @@ def compose(flow, order, profile=''):
                     context=row['context'],requirement_id=row['id'],rule_ids=row.get('rule_ids',[]),
                     prerequisites=step.get('requires',[]),feedback=row.get('feedback'),
                     prerequisite=row.get('prerequisite'),required_signal=row.get('required_signal'))
-        for field in ('display_step_id','control','criteria'):
+        original=row['context']
+        brief=visible(original)
+        if classify(original)=='注意要点':
+            base['annotation']=original
+        elif brief!=original and not any(n['step_id']==row['step_id'] and n.get('annotation') for n in nodes):
+            base['annotation']=original[len(brief)+1:]
+        for field in ('display_step_id','control','criteria','check'):
             if field in row:
                 base[field]=row[field]
         if row.get('preparation'):
@@ -472,6 +502,8 @@ def compose(flow, order, profile=''):
                         operation_name=op['name'],label=op['name'] if len(group)>1 else call['label'],
                         requires=[],arguments={k:{'value':v} for k,v in call.get('arguments',{}).items()})
             bind_quantity(node,{**row,'context':clause},op,fields)
+            if op['id']=='filtration_station.meta.collect_volume' and 'volume_ml' not in node['arguments']:
+                node['prerequisite']=dict(owner='method',confirmed=False,text='请核对收集体积，不能用后续移取量代替。')
             if row.get('series') and (row.get('preparation_input') or op['id']=='uv_spectrophotometer.meta.read_absorbance'):
                 node['control']=row['series']
             nodes.append(node)
@@ -497,11 +529,16 @@ def compose(flow, order, profile=''):
                 capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False,
                 clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items()
                                 if v['editable'] and v['reference'] is None])
-    plan['review_snapshot']=review_snapshot(plan,mapping['scenario'])
+    return finish_plan(plan,operations,mapping['scenario'])
+
+
+def finish_plan(plan,operations,scope):
+    nodes,profile=plan['nodes'],plan['profile']
+    plan['review_snapshot']=review_snapshot(plan,scope)
     if profile:
         used = {n['operation_id'] for n in nodes if n.get('operation_id')}
         library = {'meta_operations':[operations[k] for k in sorted(used)]}
         # Gaps are audit-only action requests, never projected as registered operations.
         audit = {**plan,'nodes':[dict(n,kind='action') if n['kind']=='gap' else n for n in nodes]}
-        plan['agents'] = model_review(audit,library,profile,mapping['scenario'])
+        plan['agents'] = model_review(audit,library,profile,scope)
     return plan

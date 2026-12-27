@@ -170,6 +170,28 @@ class AgentHarnessTests(unittest.TestCase):
             plan['nodes'].remove(next(n for n in plan['nodes'] if n.get('operation_id')=='liquid_dispenser.meta.dispense'))
             self.assertEqual([a['name'] for a in report()['uncovered_actions']],['加入','设置水浴温度为60℃'])
 
+    def test_text_task_uses_document_review_contracts(self):
+        from backend.workflow_docs import router as docs
+        from types import SimpleNamespace
+        gateway = SimpleNamespace(profiles={'p':{'model':'test'}})
+        task = docs.TextTask(text='花椒麻度检测\nP01 加液\n操作：加入甲醇。',profile='p')
+        decision = dict(prior=[],inputs=[],conditions=[],outputs=[],links=[])
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db',
+                        WORKFLOW_DOCUMENTS_DIR=self.temp.name+'/docs'), \
+             patch('backend.workflow_docs.structure.gateway_config',return_value=gateway), \
+             patch('backend.workflow_docs.structure.generate',return_value=(json.dumps({'P01':decision}),{})), \
+             patch('backend.workflow_docs.compose.gateway_config',return_value=gateway), \
+             patch('backend.workflow_docs.compose.generate',side_effect=fake_model) as model:
+            plan = docs.compose_text(task)
+            self.assertEqual(plan['name'],'花椒麻度检测')
+            self.assertEqual(len(plan['agents']),4)
+            self.assertTrue(all(s['status']=='completed' for s in plan['agents'].values()),plan['agents'])
+            self.assertFalse(plan['execution_allowed'])
+            model.side_effect = lambda *_: ('{"execution_allowed":true}',{})
+            rejected = docs.compose_text(task)
+            self.assertTrue(all(s['status']=='failed' for s in rejected['agents'].values()))
+            self.assertFalse(rejected['execution_allowed'])
+
     def test_document_harness_uses_applied_plan_and_current_amounts(self):
         from backend.workflow_docs import router as docs
         with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db'):

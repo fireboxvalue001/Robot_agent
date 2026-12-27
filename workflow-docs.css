@@ -62,6 +62,8 @@
 .doc-node .doc-locate {width:100%}
 .doc-locate strong {display:block;line-height:1.55;font-size:17px;color:#f0f2fa}
 .doc-substeps {width:fit-content;max-width:100%;margin:6px auto 0;padding-inline-start:1.65em;list-style:decimal outside;text-align:left;color:#c1cddd;font-size:14px;line-height:1.75}
+.doc-substeps.doc-numbered {list-style:none;padding-inline-start:0}
+.doc-route-break {height:20px}
 .doc-node .doc-jump {display:block;color:#ffda7e;text-decoration:underline;font-weight:bold;padding:3px 0;text-align:left}
 .doc-fields summary {color:#aad1fc;cursor:pointer}
 .doc-arrow {height:38px;position:relative;font-size:0;color:#9fadc1}
@@ -86,3 +88,9 @@
 .flow-card[data-doc-phase][data-step-id] .flow-index {
   flex:none;width:auto;padding:0 8px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums;
 }
+
+#workflow-docs #doc-mode-label {display:flex;align-items:center;gap:12px}
+#workflow-docs #document-mode {width:116px;margin:0;padding:6px 8px}
+#semantic-flow > :is(.doc-group,.doc-warning) {width:100%;max-width:860px;margin-inline:auto}
+#semantic-flow > .doc-warning summary {cursor:pointer;font-size:13px}
+#semantic-flow > .doc-warning p {font-size:13px;line-height:1.6;margin:6px 0;overflow-wrap:anywhere}

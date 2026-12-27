@@ -13,19 +13,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from jsonschema import Draft202012Validator
 
 from .. import manual_import as registry
+from ..llm_config import ConfigurationError
 from ..agent_harness.document_review import check_document
 from ..agent_harness.models import gateway_config
+from ..agent_harness.knowledge import digest
 from .files import read_blocks, word
 from .skills import ROOT, analyze, inventory, review
 from .research import provider_name
-from .matching import MATCH_VERSION, bind, match_document
+from .matching import KB, MATCH_VERSION, bind, match_document
 from .compose import compose
+from .scenario_reference import input_method, resolve_name, scenario_plan
 from .wording import operation_summary
 
 router = APIRouter(prefix='/api/workflow-documents', dependencies=[Depends(registry.admin)])
 PARSING_VERSION = hashlib.sha256(b''.join(
     Path(__file__).with_name(file).read_bytes() for file in
-    ('files.py','skills.py','structure.py','layout.py','wording.py','research.py')
+    ('semantics.py','files.py','skills.py','structure.py','layout.py','wording.py','research.py')
 ) + (ROOT/'knowledge/workflow_reference/document_skills.json').read_bytes()).hexdigest()
 
 
@@ -205,7 +208,19 @@ def _stored_name(index,filename):
     return str(index)+'-'+re.sub(r'[^\w.（）() -]','_',filename)
 
 
+def _require_default_model(profile):
+    if profile != 'default':
+        return
+    try:
+        gateway = gateway_config()
+    except ConfigurationError:
+        raise HTTPException(422, '无法读取默认模型，请检查页面顶部的统一 API 配置。') from None
+    if not gateway.api_key or 'default' not in gateway.profiles:
+        raise HTTPException(422, '请先在页面顶部的统一 API 配置中设置默认模型和 API Key。')
+
+
 def _generate(name,files,original_count,profile,online,keyword,parent=None):
+    _require_default_model(profile)
     root=folder(name)
     blocks,sources={},[]
     try:
@@ -269,15 +284,66 @@ class DocumentPlan(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     order: list[str] = Field(min_length=1, max_length=1000)
     profile: str = Field(default='', max_length=100)
+    expected_digest: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    selected_phases: list[str] | None = Field(default=None, min_length=1, max_length=1000)
 
 
 @router.post('/compose')
 def compose_document(name: str, version: str, request: DocumentPlan):
+    _require_default_model(request.profile)
     flow = current(name, version)
+    if request.expected_digest and digest(flow) != request.expected_digest:
+        raise HTTPException(409, '资料内容已变化，请重新核对并确认复用版本。')
     try:
-        return compose(flow, request.order, request.profile)
+        order = request.order
+        if request.selected_phases is not None:
+            if not request.expected_digest:
+                raise ValueError('局部复用需要已确认的资料版本。')
+            review(flow, order)  # Validate the full archived order before narrowing it.
+            selected = set(request.selected_phases)
+            if len(selected) != len(request.selected_phases) or not selected.issubset(order):
+                raise ValueError('复用范围包含重复或未知阶段。')
+            phases = [p for p in flow['phases'] if p['id'] in selected]
+            missing = {k for p in phases for k in p['requires']} - selected
+            if missing:
+                raise ValueError('复用范围缺少必要前序：' + '、'.join(sorted(missing)))
+            order = [k for k in order if k in selected]
+            flow = dict(flow, phases=phases, actions=[a for a in flow['actions'] if a['phase'] in selected])
+        return compose(flow, order, request.profile)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+class TextTask(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=60000)
+    name: str = Field(default='文字任务', min_length=1, max_length=64)
+    profile: str = Field(default='', max_length=100)
+
+
+@router.post('/from-text')
+def compose_text(request: TextTask):
+    name = request.name
+    heading = request.text.splitlines()[0].strip('# ').removeprefix('实验名称：').strip()
+    if name == '文字任务' and heading in KB.scenarios:
+        name = heading
+    entry = resolve_name(request.text, request.name)
+    try:
+        method=input_method(request.text,request.name,entry,folder('文字任务').parent)
+        if method or entry:
+            _require_default_model(request.profile)
+            if method:
+                return compose(method,[p['id'] for p in method['phases']],request.profile)
+            return scenario_plan(entry, request.profile)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    files = [('输入框.txt', request.text.encode())]
+    flow = _generate(name, files, 1, request.profile, False, '')
+    order = [phase['id'] for phase in flow['phases']]
+    try:
+        return compose(flow, order, request.profile)
+    except ValueError as exc:
+        raise HTTPException(422, f"{flow['name']} {flow['version']} 已归档，编排失败：{exc}") from None
 
 
 @router.post('/review')
@@ -286,9 +352,12 @@ def draft(name:str,version:str,order:list[str],profile:str=''):
 
 
 def _review(flow,order,profile):
+    _require_default_model(profile)
     try:
         issues = review(flow, order)
+        source_digest = digest(flow)
         result = check_document(flow,order,match_document(flow,profile),issues,profile)
+        result['source_digest'] = source_digest
         for row in result['mapping']['requirements']:
             if row['kind'] not in ('非操作内容','流程控制','数据记录') or row.get('method_gap'):
                 row['operation_summary'] = operation_summary(row)

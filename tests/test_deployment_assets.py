@@ -97,11 +97,14 @@ class DeploymentAssetTests(unittest.TestCase):
                     if path == "/":
                         html = response.read().decode("utf-8")
                         self.assertIn(f'class="version">v{PROJECT_VERSION}</span>', html)
-                        self.assertIn("app.js?v=79", html)
-                        self.assertIn("document-draft.js?v=13", html)
-                        self.assertIn("workflow-docs.css?v=10", html)
-                        self.assertIn("agent-harness.js?v=10", html)
-                        self.assertIn("extraction-flow.js?v=21", html)
+                        self.assertIn("app.js?v=83", html)
+                        self.assertIn("document-draft.js?v=19", html)
+                        self.assertIn("workflow-docs.js?v=17", html)
+                        self.assertIn("workflow-docs.css?v=12", html)
+                        self.assertIn("agent-harness.js?v=11", html)
+                        self.assertNotIn("extraction-flow.js", html)
+                        self.assertNotIn("agent-planning.js", html)
+                        self.assertNotIn("legacy-input.js", html)
                         self.assertIn("extraction-flow.css?v=9", html)
             request = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/planner/editor/validate",

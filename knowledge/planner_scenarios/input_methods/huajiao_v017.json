@@ -1,0 +1,1006 @@
+{
+  "name": "花椒麻度检测",
+  "version": "V017",
+  "sources": [
+    {
+      "name": "花椒麻度检测方法 (3).doc",
+      "scope": "资料1，用户提供",
+      "sha256": "e09847794e753bd5ddc2c8ffc445b12ad27856c7a9d30de3d8c562b7b18fdbed"
+    },
+    {
+      "name": "西湖大学分子科学公共实验平台，标准曲线法 https://iscms.westlake.edu.cn/info/1052/1442.htm",
+      "scope": "本地已确认术语：浓度与吸光度的对应关系，不能推断配方"
+    }
+  ],
+  "phases": [
+    {
+      "id": "P01",
+      "title": "准备已知浓度的对照液和空白对照",
+      "source": "S1-段2",
+      "tools": "紫外分光光度计",
+      "requires": [],
+      "prior_note": "无必要前序",
+      "output": "已知浓度的对照液、空白对照液",
+      "instructions": [
+        {
+          "text": "取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测。",
+          "source": "S1-段2",
+          "kind": "main",
+          "annotations": [
+            {
+              "text": "分析纯",
+              "kind": "specification",
+              "start": 15,
+              "end": 20
+            }
+          ],
+          "quantities": [],
+          "actions": [
+            "A1",
+            "A2"
+          ],
+          "conditions": [],
+          "id": "P01.01",
+          "requires": [],
+          "display_lines": [
+            "取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测。"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [],
+      "inputs": [
+        "标准品",
+        "甲醇",
+        "紫外分光光度计"
+      ],
+      "conditions": [
+        "取花椒酰胺类物质标准品",
+        "用甲醇",
+        "分析纯",
+        "制备不同浓度的标准液",
+        "用甲醇做空白对照",
+        "用紫外分光光度计进行检测"
+      ],
+      "input_links": [],
+      "dependency_source": "model",
+      "source_phase_id": "P01"
+    },
+    {
+      "id": "P02",
+      "title": "处理样品、取样并补足体积",
+      "source": "S1-段3",
+      "tools": "锥形瓶、磁力搅拌器",
+      "requires": [],
+      "prior_note": "无必要前序",
+      "output": "已补足体积的溶液、混合均匀的样品",
+      "instructions": [
+        {
+          "text": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+          "source": "S1-段3",
+          "kind": "prerequisite",
+          "annotations": [],
+          "quantities": [
+            "70℃"
+          ],
+          "actions": [
+            "A3",
+            "A4",
+            "A5",
+            "A6",
+            "A7"
+          ],
+          "conditions": [],
+          "id": "P02.01",
+          "requires": [],
+          "display_lines": [
+            "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样"
+          ],
+          "parameters": [
+            {
+              "literal": "70℃",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "取合适(0.1g左右)样品于100ml的锥形瓶中。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [
+            {
+              "text": "0.1g左右",
+              "kind": "parameter",
+              "start": 3,
+              "end": 11
+            },
+            {
+              "text": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+              "kind": "prerequisite",
+              "start": 13,
+              "end": 43
+            }
+          ],
+          "quantities": [
+            "0.1g",
+            "100ml"
+          ],
+          "actions": [
+            "A8"
+          ],
+          "conditions": [],
+          "id": "P02.02",
+          "requires": [
+            "P02.01"
+          ],
+          "display_lines": [
+            "取合适(0.1g左右)样品于100ml的锥形瓶中。"
+          ],
+          "parameters": [
+            {
+              "literal": "0.1g",
+              "role": "reference",
+              "binding_allowed": false
+            },
+            {
+              "literal": "100ml",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "加入甲醇50ml左右。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [
+            "50ml"
+          ],
+          "actions": [
+            "A9"
+          ],
+          "conditions": [],
+          "id": "P02.03",
+          "requires": [],
+          "display_lines": [
+            "加入甲醇50ml左右。"
+          ],
+          "parameters": [
+            {
+              "literal": "50ml",
+              "role": "reference",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [
+            {
+              "text": "搅拌时保持40℃水浴加热，锥形瓶加塞密封",
+              "kind": "parameter",
+              "start": 12,
+              "end": 34
+            }
+          ],
+          "quantities": [
+            "20分钟",
+            "40℃"
+          ],
+          "actions": [
+            "A10",
+            "A11",
+            "A12",
+            "A13",
+            "A14"
+          ],
+          "conditions": [],
+          "id": "P02.04",
+          "requires": [],
+          "display_lines": [
+            "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。"
+          ],
+          "parameters": [
+            {
+              "literal": "20分钟",
+              "role": "source_value",
+              "binding_allowed": false
+            },
+            {
+              "literal": "40℃",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "静置（保证样品冷却至室温）。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [
+            {
+              "text": "保证样品冷却至室温",
+              "kind": "note",
+              "start": 2,
+              "end": 13
+            }
+          ],
+          "quantities": [],
+          "actions": [
+            "A15",
+            "A16"
+          ],
+          "conditions": [],
+          "id": "P02.05",
+          "requires": [],
+          "display_lines": [
+            "静置（保证样品冷却至室温）。"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        },
+        {
+          "text": "用甲醇（分析纯）定容至100ml。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [
+            {
+              "text": "分析纯",
+              "kind": "specification",
+              "start": 3,
+              "end": 8
+            }
+          ],
+          "quantities": [
+            "100ml"
+          ],
+          "actions": [
+            "A17"
+          ],
+          "conditions": [],
+          "id": "P02.06",
+          "requires": [],
+          "display_lines": [
+            "用甲醇（分析纯）定容至100ml。"
+          ],
+          "parameters": [
+            {
+              "literal": "100ml",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [],
+      "inputs": [
+        "样品",
+        "锥形瓶",
+        "甲醇"
+      ],
+      "conditions": [
+        "取样前需70℃水浴加热至清澈透明状态",
+        "搅拌时保持40℃水浴加热",
+        "保证样品冷却至室温",
+        "取合适",
+        "0.1g左右",
+        "样品",
+        "搅拌使其均匀后取样",
+        "于100ml的锥形瓶中",
+        "加入甲醇50ml左右",
+        "用磁力搅拌器搅拌20分钟",
+        "锥形瓶加塞密封",
+        "静置",
+        "用甲醇",
+        "分析纯",
+        "定容至100ml"
+      ],
+      "input_links": [],
+      "dependency_source": "model",
+      "source_phase_id": "P02"
+    },
+    {
+      "id": "P03",
+      "title": "过滤并移取滤液",
+      "source": "S1-段3",
+      "tools": "滤纸、移液管、容量瓶",
+      "requires": [
+        "P02"
+      ],
+      "prior_note": "P02",
+      "output": "滤液、稀释后的滤液",
+      "instructions": [
+        {
+          "text": "用滤纸过滤。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [],
+          "actions": [
+            "A18"
+          ],
+          "conditions": [],
+          "id": "P03.01",
+          "requires": [],
+          "display_lines": [
+            "用滤纸过滤。"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        },
+        {
+          "text": "弃去初滤液25ml。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [
+            "25ml"
+          ],
+          "actions": [
+            "A19"
+          ],
+          "conditions": [],
+          "id": "P03.02",
+          "requires": [],
+          "display_lines": [
+            "弃去初滤液25ml。"
+          ],
+          "parameters": [
+            {
+              "literal": "25ml",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "用移液管移取1ml滤液于100ml容量瓶中。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [
+            "1ml",
+            "100ml"
+          ],
+          "actions": [
+            "A20"
+          ],
+          "conditions": [],
+          "id": "P03.03",
+          "requires": [],
+          "display_lines": [
+            "用移液管移取1ml滤液于100ml容量瓶中。"
+          ],
+          "parameters": [
+            {
+              "literal": "1ml",
+              "role": "source_value",
+              "binding_allowed": false
+            },
+            {
+              "literal": "100ml",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "用甲醇定容。",
+          "source": "S1-段3",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [],
+          "actions": [
+            "A21"
+          ],
+          "conditions": [],
+          "id": "P03.04",
+          "requires": [],
+          "display_lines": [
+            "用甲醇定容。"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [],
+      "inputs": [
+        "滤液",
+        "甲醇",
+        "已补足体积的溶液"
+      ],
+      "conditions": [
+        "用滤纸过滤",
+        "弃去初滤液25ml",
+        "用移液管移取1ml滤液于100ml容量瓶中",
+        "用甲醇定容"
+      ],
+      "input_links": [
+        {
+          "phase": "P02",
+          "output": "已补足体积的溶液"
+        }
+      ],
+      "dependency_source": "model",
+      "source_phase_id": "P03"
+    },
+    {
+      "id": "P04",
+      "title": "设置检测波长并测量样品",
+      "source": "S1-段5",
+      "tools": "紫外分光光度计",
+      "requires": [
+        "P01",
+        "P03"
+      ],
+      "prior_note": "P01、P03",
+      "output": "吸光度读数",
+      "instructions": [
+        {
+          "text": "严格按照紫外分光光度计仪器说明操作仪器，将检测波长调整至254nm对样品进行检测。",
+          "source": "S1-段5",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [
+            "254nm"
+          ],
+          "actions": [
+            "A22",
+            "A23"
+          ],
+          "conditions": [],
+          "id": "P04.01",
+          "requires": [],
+          "display_lines": [
+            "严格按照紫外分光光度计仪器说明操作仪器，将检测波长调整至254nm对样品进行检测。"
+          ],
+          "parameters": [
+            {
+              "literal": "254nm",
+              "role": "source_value",
+              "binding_allowed": false
+            }
+          ],
+          "branch_evidence": []
+        },
+        {
+          "text": "用上述处理甲醇做空白对照。",
+          "source": "S1-段5",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [],
+          "actions": [],
+          "conditions": [],
+          "id": "P04.02",
+          "requires": [],
+          "display_lines": [
+            "用上述处理甲醇做空白对照。"
+          ],
+          "mapping": "unclassified",
+          "parameters": [],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [
+        "（待测样的检测吸光度控制在0.3—0.7）"
+      ],
+      "inputs": [
+        "样品",
+        "甲醇",
+        "空白对照",
+        "空白对照液",
+        "稀释后的滤液"
+      ],
+      "conditions": [
+        "严格按照紫外分光光度计仪器说明操作仪器",
+        "将检测波长调整至254nm对样品进行检测",
+        "用上述处理甲醇做空白对照"
+      ],
+      "input_links": [
+        {
+          "phase": "P01",
+          "output": "空白对照液"
+        },
+        {
+          "phase": "P03",
+          "output": "稀释后的滤液"
+        }
+      ],
+      "dependency_source": "model",
+      "source_phase_id": "P04"
+    },
+    {
+      "id": "P05",
+      "title": "建立浓度与吸光度的对应关系",
+      "source": "S1-段7",
+      "tools": "",
+      "requires": [
+        "P01",
+        "P04"
+      ],
+      "prior_note": "P01、P04",
+      "output": "回归方程",
+      "instructions": [
+        {
+          "text": "以吸光度为纵坐标，浓度为横坐标绘制标准曲线图，线性回归得回归方程；",
+          "source": "S1-段7",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [],
+          "actions": [
+            "A24"
+          ],
+          "conditions": [],
+          "id": "P05.01",
+          "requires": [],
+          "display_lines": [
+            "以吸光度为纵坐标，浓度为横坐标绘制标准曲线图，线性回归得回归方程；"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [],
+      "inputs": [
+        "吸光度",
+        "回归方程",
+        "已知浓度的对照液",
+        "吸光度读数"
+      ],
+      "conditions": [
+        "以吸光度为纵坐标",
+        "浓度为横坐标绘制标准曲线图",
+        "线性回归得回归方程"
+      ],
+      "input_links": [
+        {
+          "phase": "P01",
+          "output": "已知浓度的对照液"
+        },
+        {
+          "phase": "P04",
+          "output": "吸光度读数"
+        }
+      ],
+      "dependency_source": "model",
+      "source_phase_id": "P06"
+    },
+    {
+      "id": "P06",
+      "title": "根据测量结果换算含量",
+      "source": "S1-段6",
+      "tools": "",
+      "requires": [
+        "P04",
+        "P05"
+      ],
+      "prior_note": "P04、P05",
+      "output": "含量计算结果",
+      "instructions": [
+        {
+          "text": "将吸光值带入标准曲线回归方程中，得出花椒麻味素含量。",
+          "source": "S1-段6",
+          "kind": "main",
+          "annotations": [],
+          "quantities": [],
+          "actions": [
+            "A25"
+          ],
+          "conditions": [],
+          "id": "P06.01",
+          "requires": [],
+          "display_lines": [
+            "将吸光值带入标准曲线回归方程中，得出花椒麻味素含量。"
+          ],
+          "parameters": [],
+          "branch_evidence": []
+        }
+      ],
+      "notes": [],
+      "inputs": [
+        "回归方程",
+        "吸光值带入标准曲线回归方程中",
+        "吸光度读数"
+      ],
+      "conditions": [
+        "将吸光值带入标准曲线回归方程中",
+        "得出花椒麻味素含量"
+      ],
+      "input_links": [
+        {
+          "phase": "P04",
+          "output": "吸光度读数"
+        },
+        {
+          "phase": "P05",
+          "output": "回归方程"
+        }
+      ],
+      "dependency_source": "model",
+      "source_phase_id": "P05"
+    }
+  ],
+  "actions": [
+    {
+      "id": "A1",
+      "phase": "P01",
+      "verb": "制备",
+      "kind": "动作",
+      "source": "S1-段2",
+      "context": "取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A2",
+      "phase": "P01",
+      "verb": "进行检测",
+      "kind": "动作",
+      "source": "S1-段2",
+      "context": "取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A3",
+      "phase": "P02",
+      "verb": "取样",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+      "candidates": [
+        "robot.meta.scoop_sample",
+        "robot.meta.collect_sample"
+      ],
+      "selected": null,
+      "status": "候选待核对"
+    },
+    {
+      "id": "A4",
+      "phase": "P02",
+      "verb": "水浴加热",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+      "candidates": [
+        "water_bath.meta.start",
+        "water_bath.meta.stop"
+      ],
+      "selected": "water_bath.meta.start",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A5",
+      "phase": "P02",
+      "verb": "清澈透明",
+      "kind": "视觉观察",
+      "source": "S1-段3",
+      "context": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+      "candidates": [
+        "robot.meta.inspect_sample_appearance"
+      ],
+      "selected": "robot.meta.inspect_sample_appearance",
+      "status": "需核实观察方法",
+      "feedback": {
+        "provider": "vision",
+        "states": [
+          "满足",
+          "不满足",
+          "无法判断"
+        ],
+        "required_evidence": "图像及识别结果",
+        "unknown": "复核"
+      }
+    },
+    {
+      "id": "A6",
+      "phase": "P02",
+      "verb": "搅拌",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+      "candidates": [
+        "magnetic_stirrer.meta.set_speed",
+        "magnetic_stirrer.meta.start",
+        "magnetic_stirrer.meta.stop"
+      ],
+      "selected": "magnetic_stirrer.meta.start",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A7",
+      "phase": "P02",
+      "verb": "取样",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样",
+      "candidates": [
+        "robot.meta.scoop_sample",
+        "robot.meta.collect_sample"
+      ],
+      "selected": null,
+      "status": "候选待核对"
+    },
+    {
+      "id": "A8",
+      "phase": "P02",
+      "verb": "取合适",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "取合适(0.1g左右)样品于100ml的锥形瓶中。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A9",
+      "phase": "P02",
+      "verb": "加入",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "加入甲醇50ml左右。",
+      "candidates": [
+        "liquid_dispenser.meta.dispense",
+        "gravimetric_doser.meta.dispense"
+      ],
+      "selected": "liquid_dispenser.meta.dispense",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A10",
+      "phase": "P02",
+      "verb": "搅拌",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+      "candidates": [
+        "magnetic_stirrer.meta.set_speed",
+        "magnetic_stirrer.meta.start",
+        "magnetic_stirrer.meta.stop"
+      ],
+      "selected": "magnetic_stirrer.meta.start",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A11",
+      "phase": "P02",
+      "verb": "搅拌",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+      "candidates": [
+        "magnetic_stirrer.meta.set_speed",
+        "magnetic_stirrer.meta.start",
+        "magnetic_stirrer.meta.stop"
+      ],
+      "selected": null,
+      "status": "候选待核对"
+    },
+    {
+      "id": "A12",
+      "phase": "P02",
+      "verb": "水浴加热",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+      "candidates": [
+        "water_bath.meta.start",
+        "water_bath.meta.stop"
+      ],
+      "selected": "water_bath.meta.start",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A13",
+      "phase": "P02",
+      "verb": "加塞",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A14",
+      "phase": "P02",
+      "verb": "密封",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封）。",
+      "candidates": [
+        "robot.meta.preload_seal",
+        "robot.meta.seal_and_label_sample"
+      ],
+      "selected": null,
+      "status": "候选待核对"
+    },
+    {
+      "id": "A15",
+      "phase": "P02",
+      "verb": "静置",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "静置（保证样品冷却至室温）。",
+      "candidates": [
+        "robot.meta.hold_sample",
+        "robot.meta.degas_sample"
+      ],
+      "selected": "robot.meta.hold_sample",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A16",
+      "phase": "P02",
+      "verb": "冷却至室温",
+      "kind": "状态反馈",
+      "source": "S1-段3",
+      "context": "静置（保证样品冷却至室温）。",
+      "candidates": [
+        "robot.meta.check_temperature"
+      ],
+      "selected": "robot.meta.check_temperature",
+      "status": "需核实观察方法",
+      "feedback": {
+        "provider": "external",
+        "unknown": "复核"
+      }
+    },
+    {
+      "id": "A17",
+      "phase": "P02",
+      "verb": "定容",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用甲醇（分析纯）定容至100ml。",
+      "candidates": [
+        "liquid_dispenser.meta.dispense",
+        "volumetric_station.meta.fill_to_mark"
+      ],
+      "selected": "volumetric_station.meta.fill_to_mark",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A18",
+      "phase": "P03",
+      "verb": "过滤",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用滤纸过滤。",
+      "candidates": [
+        "robot.meta.filter_sample"
+      ],
+      "selected": "robot.meta.filter_sample",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A19",
+      "phase": "P03",
+      "verb": "弃去",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "弃去初滤液25ml。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A20",
+      "phase": "P03",
+      "verb": "移取",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用移液管移取1ml滤液于100ml容量瓶中。",
+      "candidates": [
+        "robot.meta.transfer_liquid"
+      ],
+      "selected": "robot.meta.transfer_liquid",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A21",
+      "phase": "P03",
+      "verb": "定容",
+      "kind": "动作",
+      "source": "S1-段3",
+      "context": "用甲醇定容。",
+      "candidates": [
+        "liquid_dispenser.meta.dispense",
+        "volumetric_station.meta.fill_to_mark"
+      ],
+      "selected": "volumetric_station.meta.fill_to_mark",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A22",
+      "phase": "P04",
+      "verb": "调整至",
+      "kind": "动作",
+      "source": "S1-段5",
+      "context": "严格按照紫外分光光度计仪器说明操作仪器，将检测波长调整至254nm对样品进行检测。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A23",
+      "phase": "P04",
+      "verb": "进行检测",
+      "kind": "动作",
+      "source": "S1-段5",
+      "context": "严格按照紫外分光光度计仪器说明操作仪器，将检测波长调整至254nm对样品进行检测。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    },
+    {
+      "id": "A24",
+      "phase": "P05",
+      "verb": "绘制标准曲线",
+      "kind": "动作",
+      "source": "S1-段7",
+      "context": "以吸光度为纵坐标，浓度为横坐标绘制标准曲线图，线性回归得回归方程；",
+      "candidates": [
+        "uv_spectrophotometer.meta.fit_standard_curve"
+      ],
+      "selected": "uv_spectrophotometer.meta.fit_standard_curve",
+      "status": "建议匹配"
+    },
+    {
+      "id": "A25",
+      "phase": "P06",
+      "verb": "带入标准曲线",
+      "kind": "动作",
+      "source": "S1-段6",
+      "context": "将吸光值带入标准曲线回归方程中，得出花椒麻味素含量。",
+      "candidates": [],
+      "selected": null,
+      "status": "未找到直接匹配"
+    }
+  ],
+  "questions": [
+    [
+      "空白对照",
+      "作为对照的甲醇需要经过哪些处理？",
+      "确认后再设置空白参比。"
+    ],
+    [
+      "对照液",
+      "各份对照液的目标浓度、单位和配制体积是多少？",
+      "按方法配制，不推算浓度点。"
+    ],
+    [
+      "含量换算",
+      "原文公式与标准曲线怎样衔接？最终含量使用什么单位？",
+      "确认前保留读数和原式，不自动代入。"
+    ]
+  ],
+  "execution_allowed": false,
+  "blocks": {
+    "S1-段1": "花椒麻度检测方法",
+    "S1-段2": "取花椒酰胺类物质标准品，用甲醇（分析纯）制备不同浓度的标准液，用甲醇做空白对照，用紫外分光光度计进行检测，方法如下；",
+    "S1-段3": "取合适(0.1g左右)样品（取样前需70℃水浴加热至清澈透明状态，搅拌使其均匀后取样）于100ml的锥形瓶中，加入甲醇50ml左右，用磁力搅拌器搅拌20分钟（搅拌时保持40℃水浴加热，锥形瓶加塞密封），静置（保证样品冷却至室温），用甲醇（分析纯）定容至100ml。用滤纸过滤，弃去初滤液25ml，用移液管移取1ml滤液于100ml容量瓶中，用甲醇定容。",
+    "S1-段4": "注：取样量因样品而异，保证测定吸光度在0.3~0.7范围内决定其取样量。",
+    "S1-段5": "严格按照紫外分光光度计仪器说明操作仪器，将检测波长调整至254nm对样品进行检测，用上述处理甲醇做空白对照。（待测样的检测吸光度控制在0.3—0.7）",
+    "S1-段6": "将吸光值带入标准曲线回归方程中，得出花椒麻味素含量。",
+    "S1-段7": "以吸光度为纵坐标，浓度为横坐标绘制标准曲线图，线性回归得回归方程；",
+    "S1-段9": "计算公式",
+    "S1-段10": "y=(x-0.0017)/(0.022m)",
+    "S1-段11": "x为吸光度，m为样品重量",
+    "S1-附件": "需核对：旧版 Word 有图片或嵌入对象，请对照原件核实。"
+  }
+}

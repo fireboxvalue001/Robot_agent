@@ -1,5 +1,6 @@
 """Isolated review of document evidence. Never deserialize a draft as a registered scenario."""
 import json
+from ..workflow_docs.structure import unique
 from .checks import capability_report
 from .models import gateway_config, generate
 from ..workflow_docs.evidence import audit
@@ -49,7 +50,7 @@ def check_document(flow, order, mapping, issues, profile=''):
         except Exception:
             raise ValueError('草案审查模型调用失败，可选择本地检查') from None
         try:
-            choices = json.loads(raw)
+            choices = json.loads(raw,object_pairs_hook=unique)
             if not isinstance(choices,dict) or choices.keys()!=expected.keys() or any(
                     not isinstance(v,str) or v not in expected[k] for k,v in choices.items()):
                 raise ValueError

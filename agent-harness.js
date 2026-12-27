@@ -129,17 +129,17 @@ globalThis.AgentHarnessView = Object.freeze({
     const visualizationStatus = result.stages.visualization?.status || data.status;
     const doc=context.workflow.source_type==='workflow_document';
     const live=doc && isCurrent(context.workflow);
-    const baseline=doc ? DocumentDraft.graph(context.workflow,new Map(),live) : renderConfiguredWorkflow(context.workflow);
+    const baseline=doc ? DocumentDraft.graph(context.workflow,new Map(),live) : "";
     let candidate = `<p role="status">${esc(AgentHarnessView.pendingVisualization(visualizationStatus))}</p>`;
-    if (result.stages.visualization?.status === 'completed') {
+    if (doc && result.stages.visualization?.status === 'completed') {
       const findings = ['decomposition','capability','ordering'].flatMap(role=>result.stages[role]?.output?.findings||[]);
       const view=AgentHarnessView.definition(context.workflow,result.stages.visualization.output,findings);
-      candidate = doc ? DocumentDraft.graph(view,new Map(view.phases.map(p=>[p.id,p.diagram])),live) : renderConfiguredWorkflow(view);
+      candidate = DocumentDraft.graph(view,new Map(view.phases.map(p=>[p.id,p.diagram])),live);
     }
     $('harness-result').innerHTML = `<p><b>固定任务：</b>${esc(context.task)}</p><p>运行：${esc(AgentHarnessView.label(data.status))}；规划层结论：${esc(AgentHarnessView.label(result.conclusion))}。</p>
       ${result.error ? `<p class="harness-error">${esc(result.error)}</p>` : ''}<p>${esc(result.notice)}</p><details><summary>程序底线检查：${checks.passed?'未发现结构差异':'发现问题'}</summary><pre>${esc(JSON.stringify(checks,null,2))}</pre></details>
       <details><summary>运行时知识与批准范围</summary><ul>${context.knowledge.sources.map(s=>`<li>${esc(s.path)}：${esc(s.approval_scope)}，${esc(s.sha256)}</li>`).join('')}</ul><ul>${context.knowledge.knowledge_gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ul></details>
-      <div class="harness-graphs"><section><h3>${doc?'文档流程（审查基线）':'原规则流程（比较基线，非正确答案）'}</h3>${baseline}</section><section><h3>智能体可视化（原操作与连线不变）</h3>${candidate}</section></div>${stages}
+      ${doc ? `<div class="harness-graphs"><section><h3>文档流程（审查基线）</h3>${baseline}</section><section><h3>智能体可视化（原操作与连线不变）</h3>${candidate}</section></div>` : '<p>历史场景仅保留审查记录。</p>'}${stages}
       <details><summary>模型、用量与可复现快照</summary><pre>${esc(JSON.stringify({context_sha256:data.snapshot.context_sha256,models:data.snapshot.models,profiles:data.snapshot.profiles,metrics:result.metrics},null,2))}</pre></details>`;
     readonlyGraphs(context.workflow);
   }
@@ -200,14 +200,6 @@ globalThis.AgentHarnessView = Object.freeze({
     const jump=event.target.closest('button.doc-jump');
     if(jump && report?.snapshot?.context && isCurrent(report.snapshot.context.workflow)){
       dialog.close(); DocumentDraft.focusField(jump.dataset.key); return;
-    }
-    const link=event.target.closest('[data-flow-jump-kind]');
-    if(link) {
-      event.preventDefault();
-      if(report?.snapshot?.context && isCurrent(report.snapshot.context.workflow)) {
-        dialog.close();jumpToConfiguredRequirement(link,window.getAgentHarnessInput().workflow);
-      }
-      return;
     }
     const target=event.target.closest('[data-harness-history]');if(!target)return;
     clearTimeout(timer);sequence++;handle={id:target.dataset.harnessHistory,kind:target.dataset.harnessKind};refresh(sequence);

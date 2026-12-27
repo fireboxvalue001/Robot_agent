@@ -13,6 +13,7 @@ from docx.shared import Pt, Cm, RGBColor
 from docx.oxml import OxmlElement
 from docx.table import Table
 from docx.oxml.ns import qn
+from .semantics import projected
 from .wording import plain, presentation
 from ..document_intent.service import extract_document_text
 
@@ -172,11 +173,6 @@ def equipment_function(name, phases):
     return '；'.join(dict.fromkeys(operations)) or '原文未注明用途'
 
 
-POINT = re.compile(
-    r'^(?:资料中|参考资料|这里的|上述|当前系统|取样量以|目标值|读到数值|结果换算使用|按仪器说明及确认方法操作)'
-    r'|仅(?:为|供)参考|是否需要.*按确认方法|须符合.*要求|须保持可比较条件|不能默认')
-
-
 def word(flow):
     doc = Document()
     # Remove Office theme overrides so Word keeps Chinese and Latin headings black.
@@ -270,18 +266,24 @@ def word(flow):
                 labeled(label,value)
         points = []
         i = 0
-        for op in p['instructions']:
-            text = op['text']
-            lines = op.get('display_lines') or presentation(text)
-            if text.startswith(('注意：','注：')):
-                labeled('注意',text.split('：',1)[1])
+        records=[]
+        for role,op,text,checks in projected(p['instructions']):
+            if role=='前提':
+                labeled('前提',text)
                 continue
-            if re.match('^[^，。；]{0,12}(不得|禁止)',text):
-                labeled('注意',text)
+            if role=='记录要求':
+                records.append(text)
                 continue
-            if POINT.search(text) or text.startswith(('目前实际操作：','随后进行第')):
-                points.extend(line.removeprefix('注意要点：') for line in lines)
+            if role=='注意':
+                labeled('注意',re.sub('^(注意|注)：','',text))
                 continue
+            if role=='注意要点':
+                points.extend(line.removeprefix('注意要点：') for line in op.get('display_lines') or presentation(text))
+                continue
+            if not checks and text!=op['text']:
+                points.append(op['text'][len(text)+1:])
+                text+='。'
+            lines = (op.get('display_lines') if text==op['text'] else None) or presentation(text)
             if text.startswith(('使溶剂完成','冷凝液持续')):
                 labeled('观察现象',text.removeprefix('使'))
                 continue
@@ -299,6 +301,8 @@ def word(flow):
                 line.paragraph_format.keep_together = True
                 line.paragraph_format.left_indent = Cm(0.65)
                 line.paragraph_format.first_line_indent = Cm(-0.65)
+        for record in records:
+            labeled("记录要求",record)
         if points:
             labeled('注意要点','').paragraph_format.keep_with_next = True
             for point in points:

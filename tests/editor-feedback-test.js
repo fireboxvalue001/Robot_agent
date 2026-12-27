@@ -15,7 +15,7 @@ const get=id=>{
 const requests=[];
 const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[]},window:{},library,
   fetch:(url,options)=>new Promise((resolve,reject)=>requests.push({url,body:JSON.parse(options.body),resolve,reject}))});
-for(const file of ['operation-display.js','extraction-flow.js','app.js']) {
+for(const file of ['operation-display.js','extraction-flow.js','app.js','reference/legacy-input.js']) {
   vm.runInContext(fs.readFileSync(path.join(root,file),'utf8').replace(/initialize\(\);\s*$/,''),context);
 }
 vm.runInContext('loadMetaOperationLibrary(library);showToast=()=>{};renderAll=()=>{renderFlow(validateWorkflow());if(editorFeedback)renderReasoningTrace();};',context);

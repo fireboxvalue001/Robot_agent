@@ -5,7 +5,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname, "..");
 const indexHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const plannerCss = fs.readFileSync(path.join(root, "planner-controls.css"), "utf8");
+const plannerCss = fs.readFileSync(path.join(root, "reference/legacy-input.css"), "utf8");
 const elements = new Map();
 const windowListeners = new Map();
 let lastIntelligentRequest = null;
@@ -228,7 +228,12 @@ global.fetch = async (resource, options = {}) => {
 };
 
 require(path.join(root, "operation-display.js"));
-require(path.join(root, "app.js"));
+// Exercise archived planner behavior in isolation. The browser suite covers the shipped entry.
+const source = file => fs.readFileSync(path.join(root,file), "utf8");
+require("node:vm").runInThisContext(`(function(){
+${source("app.js")}
+${source("reference/legacy-input.js")}
+})();`);
 
 function dispatchSemantic(originalText, parameters, clarification = {}) {
   window.dispatchEvent(new CustomEvent("autolab:semantic-params", {
@@ -297,8 +302,7 @@ setTimeout(async () => {
   assert(!elements.get("operation-library").innerHTML.includes('class="op-group lab" open'), "laboratory category should be collapsed by default");
   assert(!indexHtml.includes('class="spatial-location-panel"'), "the unused spatial panel should be removed");
   assert(!indexHtml.includes('value="deterministic"'), "the duplicated offline option should be merged");
-  assert(indexHtml.includes('value="rules">本地规则编排（离线）'), "one local entry should cover keywords and templates");
-  assert(indexHtml.includes('value="deepseek" selected>AI智能编排'), "AI planning must be selected by default");
+  assert(!indexHtml.includes('id="planner-mode"') && !indexHtml.includes("legacy-input.js"), "archived planners stay out of C1");
   elements.get("planner-mode").value = "rules";
   assert(
     elements.get("operation-library").innerHTML.indexOf("机械臂物体点到点搬运") <

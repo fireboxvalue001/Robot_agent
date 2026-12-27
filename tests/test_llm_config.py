@@ -201,6 +201,33 @@ class UnifiedLLMConfigTests(unittest.TestCase):
             profile={'model':'new-model','request_style':'kimi','thinking':'disabled'},
             expected_revision=config_store.read().revision) | changes)
 
+    def test_document_and_text_follow_active_default(self):
+        import io
+        from fastapi import UploadFile
+        from backend.workflow_docs import router as docs
+        from tests.workflow_model_stub import reply
+        config_store.save(self.update())
+        with patch.dict(os.environ, MANUAL_IMPORT_DB=self.temp.name+'/manual.db',
+                        WORKFLOW_DOCUMENTS_DIR=self.temp.name+'/docs'), \
+             patch('backend.agent_harness.models.chat', side_effect=reply) as chat:
+            text = '加入甲醇。'
+            for model in ('new-model', 'switched-model'):
+                if model == 'switched-model':
+                    config_store.save(self.edit(action='activate',profile={'model':model}))
+                typed = docs.compose_text(docs.TextTask(text=text, profile='default'))
+                file = UploadFile(io.BytesIO(text.encode()), filename='input.txt')
+                flow = docs.create('流程测试',[file],'default',False,'')
+                self.assertEqual(flow['model_checks'][0]['usage']['model'],model)
+                order = [phase['id'] for phase in flow['phases']]
+                uploaded = docs.compose_document(flow['name'],flow['version'],
+                                                 docs.DocumentPlan(order=order,profile='default'))
+                for plan in (typed,uploaded):
+                    self.assertFalse(plan['execution_allowed'])
+                    self.assertEqual(len(plan['agents']),4)
+                    self.assertTrue(all(stage['usage']['model']==model for stage in plan['agents'].values()))
+                self.assertEqual({c.args[1]['model'] for c in chat.call_args_list},{model})
+                chat.reset_mock()
+
     def test_multiple_routes_and_frozen_agent_selection(self):
         from backend.agent_harness.models import gateway_config, generate
         config_store.save(self.update())

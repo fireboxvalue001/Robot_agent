@@ -4,8 +4,11 @@ const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 (async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vd10-docs-'));
-  const server=spawn(path.resolve('.venv/Scripts/python.exe'),['-m','uvicorn','backend.server:app','--port','0'],{
+  const server=spawn(path.resolve('.venv/Scripts/python.exe'),['-m','tests.workflow_model_stub'],{
     windowsHide:true,env:{...process.env,MQTT_ENABLED:'false',MANUAL_IMPORT_LOCAL_ACCESS:'1',
+    LLM_CONFIG_PATH:path.join(tmp,'model.json'),DEEPSEEK_API_KEY:'browser-test-only',
+    DEEPSEEK_MODEL:'browser-test',DEEPSEEK_BASE_URL:'https://test.example.com/v1',
+    AGENT_HARNESS_BASE_URL:'https://test.example.com/v1',AGENT_HARNESS_MODEL_PROFILES:'{"default":{"model":"browser-test"}}',
     EXECUTION_HISTORY_DB:path.join(tmp,'history.db'),
     MANUAL_IMPORT_DB:path.join(tmp,'manual.db'),WORKFLOW_DOCUMENTS_DIR:path.join(tmp,'docs')}});
   let browser;
@@ -21,10 +24,112 @@ const {spawn}=require('node:child_process');
     const page=await browser.newPage();
     page.setDefaultTimeout(6000);
     const errors=[];
+    let expectedProfile='default';
+    page.on('request',request=>{
+      const endpoint=new URL(request.url()).pathname;
+      if(endpoint.startsWith('/api/workflow-documents/') && request.method()==='POST'){
+        if(/\/(from-text|compose|reparse)$/.test(endpoint) && request.postDataJSON().profile!==expectedProfile){
+          errors.push('Missing model default: '+endpoint);
+        }
+      }
+      if(/\/api\/(planner\/(plan|resolve|scenarios)|v1\/planning\/from-text)(\?|$)/.test(request.url()))
+        errors.push('Unexpected legacy planner: '+request.url());
+    });
     page.on('pageerror',e=>errors.push(e.message));
     assert.equal((await page.request.get(url+'/api/workflow-documents/options')).status(),403);
     await page.goto(url);
     if(!process.argv[2]){
+      await page.waitForFunction(()=>metaIndex.size>0);
+      assert.equal(await page.locator('#planner-mode,#task-route,#planner-scenario,#task-profile,#agent-planning-test').count(),0);
+      for(const width of [1920,1024,390]){
+        await page.setViewportSize({width,height:900});
+        const mode=await page.locator('#workflow-mode').boundingBox();
+        const submit=await page.locator('#parse-intent').boundingBox();
+        assert.ok(mode.width<=120 && submit.width<=180 && Math.abs(mode.y-submit.y)<3);
+        assert.ok(submit.x+submit.width<=width);
+      }
+      await page.setViewportSize({width:1280,height:900});
+      const original='称取约2 g样品。\n加入约50 mL甲醇。\n搅拌均匀。';
+      await page.fill('#intent-input',original);
+      await page.click('#parse-intent');
+      await page.locator('.doc-node').first().waitFor();
+      assert.equal(await page.inputValue('#intent-input'),original);
+      assert.ok(await page.isDisabled('#simulate-execution'));
+      const projection=()=>page.evaluate(()=>{
+        const {phases,nodes,parameters,clarifications,execution_allowed}=latestConditionalWorkflow;
+        return {phases,nodes,parameters,clarifications,execution_allowed};
+      });
+      const typed=await projection();
+      assert.equal(await page.locator('#workflow-docs select[name=profile]').count(),0);
+      const stages=await page.evaluate(()=>Object.values(latestConditionalWorkflow.agents));
+      assert.equal(stages.length,4);
+      assert.ok(stages.every(s=>s.status==='completed' && s.usage.model==='browser-test'),
+        JSON.stringify(stages.map(s=>[s.status,s.error,s.usage?.model])));
+      await page.click('#clear-flow');
+      await page.click('#workflow-docs-open');
+      await page.fill('#workflow-docs input[name=name]','试验流程');
+      await page.setInputFiles('#workflow-docs input[type=file]',{
+        name:'method.txt',mimeType:'text/plain',buffer:Buffer.from(original)});
+      const generated=page.waitForResponse(r=>r.url().endsWith('/workflow-documents/generate'));
+      await page.click('#workflow-docs [type=submit]');
+      const uploaded=await (await generated).json();
+      assert.equal(uploaded.mode,'default');
+      assert.equal(uploaded.model_checks[0].usage.model,'browser-test');
+      await page.locator('#workflow-docs .operation-review').getByText('元操作匹配与补充').waitFor();
+      page.once('dialog',d=>d.accept());
+      await page.click('#pin-document-method');
+      await page.getByText('设置局部复用范围').click();
+      await page.fill('#workflow-docs input[placeholder^="范围名称"]','样品准备');
+      await page.locator('#workflow-docs details input[type=checkbox]').first().check();
+      await page.click('#pin-document-scope');
+      await page.click('#apply-document-plan');
+      await page.locator('.doc-node').first().waitFor();
+      assert.deepEqual(await projection(),typed);
+      await page.click('#clear-flow');
+      await page.fill('#intent-input','帮我进行试验流程。');
+      await page.click('#parse-intent');
+      await page.locator('.doc-node').first().waitFor();
+      assert.deepEqual(await projection(),typed);
+      assert.match(await page.innerText('#task-progress'),/复用方法.*V001/);
+      await page.click('#clear-flow');
+      await page.fill('#intent-input','试验流程，只完成样品准备部分');
+      await page.click('#parse-intent');
+      await page.locator('.doc-node').first().waitFor();
+      assert.match(await page.innerText('#task-progress'),/复用方法.*样品准备/);
+      assert.ok((await projection()).phases.length<typed.phases.length);
+      await page.click('#clear-flow');
+      await page.fill('#intent-input','试验流程，只完成未确认范围');
+      await page.click('#parse-intent');
+      await page.locator('#task-progress').filter({hasText:'未匹配已确认的局部范围'}).waitFor();
+      assert.equal(await page.locator('.doc-node').count(),0);
+
+      await page.fill('#intent-input','执行一次完整的模拟油脂提取实验');
+      let release;
+      const held=new Promise(resolve=>{release=resolve;});
+      await page.route('**/workflow-documents/from-text',async route=>{
+        await held;
+        await route.fulfill({json:{name:'过期草案',execution_allowed:false}});
+      },{times:1});
+      const sent=page.waitForRequest(r=>r.url().endsWith('/workflow-documents/from-text'));
+      await page.click('#parse-intent');
+      await sent;
+      await page.fill('#intent-input','更换任务');
+      release();
+      await page.locator('#task-progress').filter({hasText:'未应用上次结果'}).waitFor();
+      assert.equal(await page.locator('.doc-node').count(),0);
+      await page.fill('#library-search','视觉检测');
+      await page.locator('.op-card[data-id="robot.meta.inspect_sample_appearance"] .op-add').first().click();
+      await page.locator('#reasoning-trace .doc-node').first().waitFor();
+      await page.click('#clear-flow');
+      // A registered alias must reuse the definition without creating an upload revision.
+      await page.fill('#intent-input','花椒麻度测定');
+      await page.press('#intent-input','Control+Enter');
+      await page.locator('#reasoning-trace .doc-node').first().waitFor();
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.version),'V017');
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.source_type),'workflow_document');
+      assert.ok(await page.isDisabled('#simulate-execution'));
+      await page.reload();
+      console.log('text, upload and pinned version agree');
       const sample=require('node:child_process').execFileSync(path.resolve('.venv/Scripts/python.exe'),
         ['-X','utf8','-c',[
           'import json',
@@ -36,7 +141,9 @@ const {spawn}=require('node:child_process');
       await page.evaluate(plan=>DocumentDraft.apply(plan,DocumentDraft.beforeApply()),JSON.parse(sample));
       const parts=page.locator('#semantic-flow .doc-group').first().locator('.doc-substep');
       assert.equal(await parts.count(),3);
-      assert.match(await parts.nth(0).innerText(),/配制记录/);
+      assert.doesNotMatch(await parts.nth(0).innerText(),/配制记录|配制说明|待确认前提|待核对方法/);
+      assert.ok(await page.evaluate(()=>latestConditionalWorkflow.review_snapshot.nodes.some(
+        n=>n.control?.type==="preparation" && n.control.confirmed===false)));
       assert.equal(await parts.nth(0).locator('.flow-card').count(),2);
       assert.match(await parts.nth(0).innerText(),/按已确认方法取用标准品/);
       assert.match(await parts.nth(1).innerText(),/空白对照液/);
@@ -247,14 +354,18 @@ const {spawn}=require('node:child_process');
       assert.match(await modal.locator('.operation-row.is-active strong').innerText(),/无法识别的装置/);
       assert.equal(await modal.locator('.operation-editor:visible').count(),1);
       await modal.locator('header button').click();
-      await page.selectOption('#planner-mode','rules');
+      assert.equal(await page.locator('#planner-mode,#task-route,#planner-scenario,#task-profile,#agent-planning-test').count(),0);
       await page.fill('#intent-input','执行一次完整的模拟油脂提取实验');
       page.once('dialog',d=>d.accept());
       await page.click('#parse-intent');
-      await page.locator('#semantic-flow .flow-card').first().waitFor();
-      assert.equal(await page.locator('#reasoning-trace .doc-node').count(),0);
-      assert(await page.locator('#clarification-input').isVisible());
-      assert.equal(await page.evaluate(()=>latestConditionalWorkflow?.scenario_id),'soxhlet_simulation');
+      await page.locator('#reasoning-trace .doc-node').first().waitFor();
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.source_type),'workflow_document');
+      assert.equal(await page.locator('.extraction-chart,.cot-diagram').count(),0);
+      assert.equal(await page.inputValue('#intent-input'),'执行一次完整的模拟油脂提取实验');
+      assert.equal(await page.locator('#reasoning-trace .doc-node').count(),21);
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.scenario_id),'soxhlet_simulation');
+      assert.ok(await page.locator('#semantic-flow .flow-card').count()>60);
+      assert.ok(await page.isDisabled('#simulate-execution'));
       await page.click('#clear-flow');
       assert.equal(await page.locator('#reasoning-trace .doc-node').count(),0);
       assert(await page.locator('#clarification-input').isVisible());
@@ -286,6 +397,117 @@ const {spawn}=require('node:child_process');
     await modal.getByText(/V001 已永久删除/).waitFor();
     assert.equal(await purge.count(),0);
     assert.equal(await page.locator('#doc-reference').count(),0);
+    if(!process.argv[2]){
+      await modal.locator('header button').click();
+      await page.click('#clear-flow');
+      assert.equal(await page.inputValue('#workflow-mode'),'default');
+      await page.fill('#intent-input','进行花椒麻度检测');
+      const nodes=page.locator('#reasoning-trace .doc-node');
+      const checkPepper=async()=>{
+        await nodes.nth(5).waitFor({timeout:15000});
+        assert.equal(await nodes.count(),6);
+        assert.deepEqual(await nodes.evaluateAll(items=>items.map(el=>el.querySelectorAll('li').length)),[3,6,4,2,1,1]);
+        assert.match(await nodes.first().innerText(),/配制标准液和空白对照液/);
+        assert.match(await nodes.last().innerText(),/根据测量结果换算含量/);
+        assert.match(await nodes.nth(2).innerText(),/用滤纸过滤已补足体积的溶液/);
+        assert.equal(await page.locator('#semantic-flow .doc-gap').count(),0);
+        assert.equal(await page.locator('#semantic-flow .flow-card').count(),29);
+        assert.equal(await page.locator('#semantic-flow .doc-group').count(),6);
+        assert.ok(await page.isDisabled('#simulate-execution'));
+        assert.equal(await page.inputValue('#intent-input'),'进行花椒麻度检测');
+      };
+      await page.click('#parse-intent');
+      await checkPepper();
+      assert.equal(await page.evaluate(()=>Object.keys(latestConditionalWorkflow.agents).length),4);
+      const titles=await nodes.locator('strong').allTextContents();
+      expectedProfile='';
+      await page.selectOption('#workflow-mode','');
+      page.once('dialog',d=>d.accept());
+      const offline=page.waitForResponse(r=>r.url().endsWith('/workflow-documents/from-text'));
+      await page.click('#parse-intent');
+      assert.equal((await (await offline).json()).profile,'');
+      await checkPepper();
+      assert.deepEqual(await nodes.locator('strong').allTextContents(),titles);
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.agents),undefined);
+      assert.match(await page.innerText('#task-progress'),/离线编排/);
+      await page.click('#clear-flow');
+      await page.fill('#intent-input','样品定时静置');
+      await page.click('#parse-intent');
+      await nodes.nth(2).waitFor();
+      assert.equal(await nodes.count(),3);
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.agents),undefined);
+      await page.locator('.doc-jump[data-key=sample_name]').click();
+      await page.fill('[data-doc-key=sample_name]','测试样品');
+      await page.fill('[data-doc-key=hold_seconds]','90');
+      await page.click('.doc-fields button.primary');
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.parameters.sample_name.value),'测试样品');
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.parameters.hold_seconds.value),90);
+      assert.ok(await page.isDisabled('#simulate-execution'));
+      await page.click('#clear-flow');
+      await page.click('#workflow-docs-open');
+      assert.equal(await page.inputValue('#document-mode'),'');
+      assert.ok(await modal.locator('[name=online]').isDisabled());
+      await modal.locator('input[name=name]').fill('离线测试');
+      await modal.locator('input[type=file]').setInputFiles({
+        name:'steps.txt',mimeType:'text/plain',buffer:Buffer.from('称量样品。')});
+      const generated=page.waitForResponse(r=>r.url().endsWith('/workflow-documents/generate'));
+      await modal.locator('[type=submit]').click();
+      assert.equal((await (await generated).json()).mode,'local');
+      await modal.locator('.operation-review').getByText('元操作匹配与补充').waitFor();
+      assert.ok(await modal.locator('#doc-ai-review').isHidden());
+      await modal.locator('#apply-document-plan').click();
+      await nodes.first().waitFor();
+      assert.equal(await page.evaluate(()=>latestConditionalWorkflow.profile),'');
+      const registry=JSON.parse(fs.readFileSync('knowledge/planner_scenarios/registry.json','utf8'));
+      for(const profile of ['', 'default']){
+        expectedProfile=profile;
+        await page.selectOption('#workflow-mode',profile);
+        for(const entry of registry.scenarios.filter(e=>e.enabled && !e.input_method)){
+          const config=JSON.parse(fs.readFileSync(entry.file,'utf8'));
+          const steps=config.nodes||config.operations;
+          const count=(config.phases||steps).length;
+          await page.click('#clear-flow');
+          await page.fill('#intent-input',entry.name);
+          await page.click('#parse-intent');
+          await nodes.nth(count-1).waitFor({timeout:15000});
+          assert.equal(await nodes.count(),count,entry.id);
+          assert.equal(await page.evaluate(()=>latestConditionalWorkflow.scenario_id),entry.id);
+          assert.equal(await page.evaluate(()=>latestConditionalWorkflow.profile),profile);
+          assert.equal(await page.locator('#semantic-flow .flow-card').count(),
+            steps.filter(n=>n.operation_id).length,entry.id);
+          assert.ok(await page.isDisabled('#simulate-execution'));
+        }
+      }
+      // A newly imported alias works without pinning or changing the document app.
+      const capture=()=>page.evaluate(()=>({
+        graph:document.getElementById('reasoning-trace').innerText,
+        cards:[...document.querySelectorAll('#semantic-flow .flow-card')].map(el=>[el.dataset.stepId,el.textContent]),
+        phases:latestConditionalWorkflow.phases, nodes:latestConditionalWorkflow.nodes,
+        digest:latestConditionalWorkflow.source_digest
+      }));
+      for(const profile of ['default','']){
+        expectedProfile=profile;
+        await page.click('#clear-flow');
+        await page.selectOption('#workflow-mode',profile);
+        await page.click('#workflow-docs-open');
+        await modal.locator('input[name=name]').fill('油脂抽提');
+        await modal.locator('input[type=file]').setInputFiles('docs/油脂抽提文档/油脂抽提实验步骤(1).docx');
+        await modal.locator('[type=submit]').click();
+        await modal.locator('.operation-review').getByText('元操作匹配与补充').waitFor({timeout:30000});
+        await modal.locator('#apply-document-plan').click();
+        await nodes.nth(8).waitFor({timeout:15000});
+        const uploaded=await capture();
+        await page.click('#clear-flow');
+        await page.fill('#intent-input','进行皮革油脂提取');
+        await page.click('#parse-intent');
+        await nodes.nth(8).waitFor({timeout:15000});
+        assert.deepEqual(await capture(),uploaded);
+        assert.ok(await page.isDisabled('#simulate-execution'));
+        console.log('Document and alias agree:',profile||'offline',uploaded.cards.length,'cards');
+      }
+      console.log('Registered scenarios: both modes, stage and card counts verified');
+      console.log('AI and offline: complete P01–P06, document upload and execution lock verified');
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await browser?.close();

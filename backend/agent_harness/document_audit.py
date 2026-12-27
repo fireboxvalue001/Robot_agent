@@ -65,6 +65,14 @@ def review(plan, role, selections):
             by_sentence[node.get('step_id')].append((index,node))
         for sid,part in plan.get('sentence_parts',{}).items():
             available=by_sentence[sid].copy()
+            registered=part.get('registered') if plan.get('scenario_id') else None
+            if registered:
+                if (len(available)!=1 or available[0][0]!=registered['index']
+                        or available[0][1]['id']!=registered['id']
+                        or available[0][1].get('routes')!=registered['routes']):
+                    add('registered',[sid],sid+' 登记流程发生变化','节点顺序或分支与登记场景不符。',
+                        '请核对登记流程的顺序和各分支出口。')
+                continue
             for pos,expected in conditions(part['source']):
                 match=next((pair for pair in available if pair[1].get('control')==expected),None)
                 key=next((p['id'] for p in phases.values() if p.get('document_step_id')==sid),sid)

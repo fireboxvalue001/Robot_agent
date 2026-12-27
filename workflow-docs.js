@@ -8,14 +8,14 @@
       <label>流程名称<input required name="name" maxlength="64" placeholder="输入实验或作业流程名称"></label>
       <label>实验资料<input type="file" multiple name="documents" accept=".docx,.doc,.pdf,.txt,.md" required></label>
       <label>补充说明<textarea name="note" maxlength="3000" rows="2"></textarea></label>
-      <label>流程整理、前后依赖与元操作匹配<select name="profile"><option value="">本地整理 · 不调用模型</option></select></label>
+      <label id="doc-mode-label">编排方式</label>
       <label><input type="checkbox" name="online" value="true"> 联网查找专业资料（标准、仪器说明书、专业网站等）</label>
       <div class="research-options" hidden>
         <label>检索关键词<input name="keyword" maxlength="100" placeholder="留空按实验主题自动检索，也可以指定关键词"></label>
-        <p>向 <span class="provider"></span> 发送指定关键词，留空时使用实验名称和相关仪器、方法术语。搜索服务不接收原文。选用模型后，会根据网页标题和摘要筛选资料。</p>
+        <p>向 <span class="provider"></span> 发送指定关键词，留空时使用实验名称和相关仪器、方法术语。搜索服务不接收原文。默认模型会根据网页标题和摘要筛选资料。</p>
       </div>
       <label hidden>管理员令牌<input type="password" autocomplete="off"></label>
-      <p>支持 Word、PDF、TXT、Markdown。扫描件需配置 OCR。每次生成保存为新版本。选择模型后，生成及应用时会向该服务发送步骤原文、条件和候选操作，应用时另做四项智能审查。</p>
+      <p>支持 Word、PDF、TXT、Markdown。扫描件需配置 OCR。每次生成保存为新版本。<span id="doc-mode-hint"></span></p>
       <button type="submit">生成流程草案</button> <button type="button" class="history">查看此实验的历史版本</button>
     </form>
     <p role="status"></p><section></section>`;
@@ -34,14 +34,15 @@
   async function run(fn) {
     if (busy) return;
     busy = true;
+    docMode.disabled=true;
     dialog.setAttribute("aria-busy","true");
     try { await fn(); }
     catch (error) { status.textContent = error.message; }
-    finally { busy = false; dialog.removeAttribute("aria-busy"); }
+    finally { busy = false; docMode.disabled=false; dialog.removeAttribute("aria-busy"); }
   }
-  async function request(path, body, blob=false, method=body?"POST":"GET") {
+  async function request(path, body, blob=false, method=body?"POST":"GET", credential=token.value) {
     const headers = {"X-Manual-Import":"1"};
-    if (token.value) headers.Authorization = "Bearer " + token.value;
+    if (credential) headers.Authorization = "Bearer " + credential;
     if (body && !(body instanceof FormData)) {
       headers["Content-Type"]="application/json";
       body=JSON.stringify(body);
@@ -49,17 +50,125 @@
     const r = await fetch(api+path,{method,headers,body,cache:"no-store"});
     if (!r.ok) {
       const detail = (await r.json().catch(()=>({}))).detail;
-      throw Error(typeof detail==="string"?detail:"请检查文档、实验名称和服务状态");
+      const error=Error(typeof detail==="string"?detail:"请检查文档、实验名称和服务状态");
+      error.status=r.status;
+      throw error;
     }
     return blob ? r.blob() : r.json();
   }
+  // Only browser-local references are saved. Neither credentials nor source text belong here.
+  const methodKey="vd10.workflow-methods.v1";
+  function methods(){
+    try {
+      return JSON.parse(localStorage.getItem(methodKey)||"[]").filter(m=>
+        typeof m?.name==="string" && /^V\d{3,10}$/.test(m.version) &&
+        /^[a-f0-9]{64}$/.test(m.digest) && Array.isArray(m.order) &&
+        (m.scope ? typeof m.scope==="string" && Array.isArray(m.selected) && m.selected.length : !m.selected));
+    } catch { return []; }
+  }
+  const choice=$("method-choice"), progress=$("task-progress");
+  const mode=$("workflow-mode"),docMode=mode.cloneNode(true);
+  docMode.id="document-mode";
+  $("doc-mode-label").append(docMode);
+  const modeLabel=profile=>profile?"AI 编排":"离线编排";
+  const settingsKey=()=>JSON.stringify([mode.value,choice.value]);
+  function matchingMethods(text){
+    // Never strip quantities, scope restrictions, or additional instructions.
+    const title=text.replace(/[。！!\.]+$/u,"");
+    const short=title.replace(/^(?:请)?(?:帮我)?(?:进行|执行|完成|做)?(?:一次)?(?:完整的)?/u,"");
+    return methods().filter(m=>{
+      if(!m.scope) return m.name===title || m.name===short;
+      const command=title.startsWith(m.name)?title:short;
+      if(!command.startsWith(m.name)) return false;
+      const suffix=command.slice(m.name.length);
+      const part=suffix.match(/^[，,\s]*(?:只|仅)(?:做|完成|进行|执行)(.+)$/u)?.[1];
+      return part===m.scope || part===m.scope+"部分";
+    });
+  }
+  function resetChoice(){
+    choice.replaceChildren();
+    $("method-choice-wrap").hidden=true;
+  }
+  function forgetMethod(name,version){
+    const list=methods();
+    const next=list.filter(m=>m.name!==name || m.version!==version);
+    if(next.length!==list.length){
+      localStorage.setItem(methodKey,JSON.stringify(next));
+      resetChoice();
+    }
+  }
+  const hint=progress.textContent;
+  $("intent-input").addEventListener("input",()=>{
+    resetChoice();
+    showInputMode();
+  });
+  $("clear-flow").addEventListener("click",showInputMode);
+  function chooseMethod(matches){
+    if(matches.length<2) return matches[0];
+    const key=m=>JSON.stringify([m.digest,m.scope]);
+    const selected=matches.find(m=>key(m)===choice.value);
+    if(selected) return selected;
+    choice.replaceChildren(new Option("请选择版本",""));
+    for(const m of matches) choice.add(new Option([m.name,m.scope,m.version].filter(Boolean).join(" · "),key(m)));
+    $("method-choice-wrap").hidden=false;
+    choice.focus();
+    throw Error("匹配到多个复用版本，请选定后重新生成。");
+  }
+  async function planInput(text,documentSource){
+    const profile=mode.value;
+    const method=documentSource || chooseMethod(matchingMethods(text));
+    if(!method && /[，,]\s*(?:只|仅)(?:做|完成|进行|执行)/.test(text) &&
+        methods().some(m=>text.includes(m.name))){
+      throw Error("未匹配已确认的局部范围，请核对文档中的范围名称或直接输入所需步骤。");
+    }
+    const auth=$("task-token").value;
+    progress.textContent=modeLabel(profile)+"中，正在整理步骤并匹配元操作…";
+    try {
+      const plan=method
+        ? await request("compose?"+new URLSearchParams({name:method.name,version:method.version}),
+            {order:method.order,expected_digest:method.digest,selected_phases:method.selected,profile},false,"POST",auth)
+        : await request("from-text",{text,profile},false,"POST",auth);
+      await reloadManualCatalog();
+      const origin=documentSource?"流程文档":method?.scope?"复用方法 · "+method.scope:method?"复用方法":
+        plan.scenario_id?"复用登记场景":"文字输入";
+      return {plan,origin};
+    } catch(error) {
+      if(error.status===403){
+        $("task-token-wrap").hidden=false;
+        $("task-token").focus();
+      }
+      if(method && error.status===404){
+        forgetMethod(method.name,method.version);
+        throw Error("复用版本已移除，已取消此引用，请核对文档历史后重新生成。");
+      }
+      throw error;
+    } finally { $("task-token").value=""; }
+  }
+  window.workflowText={planInput,settingsKey,progress,modeLabel};
+  function showInputMode(){
+    progress.textContent=mode.value?hint:"离线编排使用本地资料和能力库，不调用模型或联网检索。";
+  }
+  function syncMode(value){
+    mode.value=docMode.value=value;
+    const offline=!value;
+    form.elements.online.disabled=offline;
+    if(offline){
+      form.elements.online.checked=false;
+      dialog.querySelector(".research-options").hidden=true;
+    }
+    $("doc-mode-hint").textContent=offline?"离线编排不调用模型或联网检索。":
+      "统一 API 默认模型会收到步骤原文、条件和候选操作，应用时进行四项智能审查。";
+    const reviewButton=$("doc-ai-review");
+    if(reviewButton) reviewButton.hidden=offline;
+    showInputMode();
+  }
+  mode.onchange=()=>syncMode(mode.value);
+  docMode.onchange=()=>syncMode(docMode.value);
+  syncMode(mode.value);
   async function settings() {
     const opts = await request("options");
     devices = opts.devices;
     form.querySelector(".provider").textContent=opts.search_provider || "网页搜索服务";
-    const select = form.elements.profile;
-    select.length=1;
-    for (const key of opts.profiles) select.add(new Option("模型辅助 · "+key,key));
     status.textContent = "可上传 1 至 8 份资料，每份不超过 10 MB。";
   }
   document.getElementById("workflow-docs-open").onclick = () => {
@@ -85,7 +194,9 @@
     run(async()=>{
       result.replaceChildren();
       status.textContent="正在读取资料并核对操作，请稍候…";
-      await show(await request("generate",new FormData(form)));
+      const data=new FormData(form);
+      data.set("profile",mode.value);
+      await show(await request("generate",data));
     });
   };
   dialog.querySelector(".history").onclick=()=>run(()=>historyList(form.elements.name.value));
@@ -99,6 +210,7 @@
         if(confirmation===null) return;
         if(confirmation!==version) throw Error("版本号不一致，未删除。");
         await request("version/permanent?"+new URLSearchParams({name,version}),{removed:archived,confirmation},false,"DELETE");
+        forgetMethod(name,version);
         const panel=document.getElementById("doc-reference");
         if(panel?.dataset.versionKey===JSON.stringify([name,version])) panel.remove();
         await historyList(name);
@@ -114,10 +226,10 @@
         await show(await request("file?"+new URLSearchParams({name,version,kind:"json"})));
       });
       add(row,"button","重新解析并匹配",async()=>{
-        const {profile,online,keyword}=form.elements;
-        const options={profile:profile.value,online:online.checked,keyword:keyword.value};
+        const {online,keyword}=form.elements;
+        const options={profile:mode.value,online:!!mode.value && online.checked,keyword:keyword.value};
         if(!confirm("重新解析「"+name+"」"+version+" 的原始附件和当时的补充说明？将生成新版本，原版本不变。\n"+
-          (options.profile?"使用所选模型："+options.profile:"本地整理")+(options.online?"，联网检索。":"，不联网检索。"))) return;
+          modeLabel(mode.value)+(options.online?"，联网检索。":"，不联网检索。"))) return;
         status.textContent="正在重新解析 "+version+" 的原始资料并匹配元操作…";
         const {flow,check}=await request("reparse?"+new URLSearchParams({name,version}),options);
         await show(flow,null,check);
@@ -125,6 +237,7 @@
       const remove=add(row,"button","移除",async()=>{
         if(!confirm("移除「"+name+"」的 "+version+"？该版本的上传副本和生成文件将移入已移除目录，不影响原件和其他版本。")) return;
         await request("version?"+new URLSearchParams({name,version}),null,false,"DELETE");
+        forgetMethod(name,version);
         const panel=document.getElementById("doc-reference");
         if(panel?.dataset.versionKey===JSON.stringify([name,version])) panel.remove();
         await historyList(name);
@@ -153,22 +266,82 @@
   async function show(flow,focusId,initialCheck) {
     result.replaceChildren();
     const {name,version}=flow;
+    let sourceDigest;
     const query="?"+new URLSearchParams({name,version});
     add(result,"button","应用到实验流程编排",async()=>{
       const snapshot=DocumentDraft.beforeApply();
       if(!snapshot) return;
-      const profile=form.elements.profile.value;
-      status.textContent=profile?"正在匹配元操作并进行四项智能审查…":"正在按文档顺序匹配元操作…";
+      const profile=mode.value;
+      status.textContent=profile?"正在使用默认模型匹配元操作并进行四项智能审查…":"正在离线匹配元操作并校验顺序…";
       const plan=await request("compose"+query,{order,profile});
       if(!dialog.open) return;
       await reloadManualCatalog();
       if(!dialog.open) return;
-      DocumentDraft.apply(plan,snapshot);
+      DocumentDraft.apply(plan,snapshot,{settings:settingsKey(),documentSource:{name,version,order:[...order],digest:sourceDigest}});
+      progress.textContent="流程文档 · "+name+" "+version+" · "+modeLabel(profile)+" · 仅供审查";
       document.getElementById("doc-reference")?.remove();
       dialog.close();
       document.getElementById("intent-input").scrollIntoView({block:"center"});
     }).id="apply-document-plan";
-    status.textContent=name+" · "+version+" · "+(flow.model_checks.length?"模型辅助整理文档":"本地规则整理文档")+"，未授权执行";
+    const here=m=>m.name===name && m.version===version;
+    const pinned=()=>methods().some(m=>here(m) && !m.scope);
+    const pinLabel=()=>pinned()?"取消此版本复用":"确认此版本供输入框复用";
+    const pin=add(result,"button",pinLabel(),()=>{
+      if(!sourceDigest) throw Error("请先完成文档审查。");
+      const list=methods().filter(m=>!here(m) || m.scope);
+      if(!pinned()){
+        if(!confirm("确认在此浏览器输入「"+name+"」时复用 "+version+" 的完整步骤及当前顺序？仅用于生成草案，不授予执行权限。")) return;
+        list.push({name,version,order,digest:sourceDigest});
+      }
+      localStorage.setItem(methodKey,JSON.stringify(list));
+      resetChoice();
+      pin.textContent=pinLabel();
+      status.textContent=pinned()?"已保存复用版本，输入完整流程名称即可调用。":"已取消此版本复用。";
+    });
+    pin.id="pin-document-method";
+    if(flow.phases.length>1){
+      const panel=add(result,"details","");
+      add(panel,"summary","设置局部复用范围");
+      add(panel,"p","勾选本次需要的步骤，包括必要准备与收尾。保存后可输入「"+name+"，只完成范围名称」。");
+      const scope=add(panel,"input","");
+      scope.placeholder="范围名称，例如样品前处理";
+      scope.maxLength=40;
+      const items=flow.phases.map(p=>{
+        const label=add(panel,"label",p.id+" "+p.title);
+        const box=document.createElement("input");
+        box.type="checkbox";
+        label.prepend(box);
+        return {p,box};
+      });
+      const saved=add(panel,"div","");
+      function refreshScopes(){
+        saved.replaceChildren();
+        for(const m of methods().filter(m=>here(m) && m.scope)){
+          const row=add(saved,"p",m.scope+" · "+m.selected.join("、")+" ");
+          add(row,"button","取消复用",()=>{
+            localStorage.setItem(methodKey,JSON.stringify(methods().filter(x=>!here(x) || x.scope!==m.scope)));
+            resetChoice();
+            refreshScopes();
+          });
+        }
+      }
+      refreshScopes();
+      add(panel,"button","确认局部复用",()=>{
+        const title=scope.value.trim();
+        const selected=items.filter(i=>i.box.checked).map(i=>i.p.id);
+        if(!sourceDigest || !title || !selected.length || selected.length===items.length)
+          throw Error("请在审查完成后填写范围名称并勾选部分阶段。");
+        const missing=new Set(items.filter(i=>i.box.checked).flatMap(i=>i.p.requires).filter(k=>!selected.includes(k)));
+        if(missing.size) throw Error("请补选必要前序："+[...missing].join("、"));
+        const list=methods().filter(m=>!here(m) || m.scope!==title);
+        list.push({name,version,order,digest:sourceDigest,scope:title,selected});
+        localStorage.setItem(methodKey,JSON.stringify(list));
+        resetChoice();
+        refreshScopes();
+        status.textContent="已保存，可输入「"+name+"，只完成"+title+"」。";
+      }).id="pin-document-scope";
+    }
+    status.textContent=name+" · "+version+" · "+(flow.model_checks.length?"AI 智能编排":flow.mode==="local"?"本地规则整理文档":"原文已明确依赖与产出，未调用模型整理")+"，未授权执行";
     if(flow.reparsed_from) status.textContent+=" · 由 "+flow.reparsed_from+" 重新解析生成";
     const short=id=>id?.slice(0,10)||"未记录";
     const versions=add(result,"p","");
@@ -209,6 +382,7 @@
     const technical=add(result,"details","");
     actions.className="operation-review";
     function renderMapping(check){
+      sourceDigest=check.source_digest;
       actions.replaceChildren();
       versions.textContent="生成时：解析规则 "+short(flow.parsing_version)+" · 匹配规则 "+short(flow.matching_version)+
         "　|　本次匹配规则 "+short(check.mapping.matching_version);
@@ -346,11 +520,9 @@
       });
     }
     add(result,"button","载入独立草案并检查时序",()=>review(order));
-    if(form.elements.profile.options.length>1) add(result,"button","用所选模型审查草案",()=>{
-      const key=form.elements.profile.value;
-      if(!key) throw Error("请先选择模型；会发送相关操作片段、标题、前序与产出。");
-      return review(order,key);
-    });
+    const reviewButton=add(result,"button","用默认模型审查草案",()=>review(order,mode.value));
+    reviewButton.id="doc-ai-review";
+    reviewButton.hidden=!mode.value;
     add(result,"button","在 C3 对照查看",async()=>{
       const check=await request("review"+query,order);
       document.getElementById("doc-reference")?.remove();

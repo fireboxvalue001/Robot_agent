@@ -5,6 +5,7 @@ import re
 from contextlib import closing
 from pathlib import Path
 
+from .semantics import classify, destination
 from .. import manual_import as registry
 from .. import document_conditions
 from .skills import decide, VERBS, ROOT
@@ -35,7 +36,7 @@ def bind(conn, flow, item, oid, reason):
 
 KB = MatchingKnowledge()
 MATCH_VERSION = hashlib.sha256((RULE_HASH + KB.digest).encode() + b''.join(
-    Path(__file__).with_name(file).read_bytes() for file in ('knowledge.py','skills.py','wording.py')
+    Path(__file__).with_name(file).read_bytes() for file in ('knowledge.py','skills.py','wording.py','semantics.py')
 )).hexdigest()
 INSTRUMENTS = KB.instruments()
 ABSORBANCE = KB.rules['uv_spectrophotometer.3']
@@ -112,6 +113,17 @@ def extract(flow):
             base = dict(phase=phase['id'],step_id=step['id'],context=text,source=step['source'],
                         tools=phase['tools'],quantities=step.get('quantities',[]),
                         conditions=step.get('conditions',[]),inputs=phase.get('inputs',[]))
+            role=classify(text)
+            if role=='前提':
+                requirements.append(dict(base,id=step['id']+':verify',verb='核对材料与标识',kind='流程控制',
+                                         prerequisite=dict(owner='preparation',confirmed=False,text=text)))
+                continue
+            if role in ('记录要求','注意','判断'):
+                kind={'记录要求':'数据记录','注意':'流程控制','判断':'流程控制'}[role]
+                control={'注意':'constraint','记录要求':'record','判断':'check'}[role]
+                requirements.append(dict(base,id=step['id']+':note',verb=role,kind=kind,
+                                         control=dict(type=control,text=text.rstrip('。；'))))
+                continue
             limit = READING_LIMIT.match(text)
             if limit and re.fullmatch(r'[\d\s.～~至到与和\-–]+(?:之间|范围内|以内)?[。；]?',text[limit.end():]):
                 previous = steps[step_index-1]['id'] if step_index else None
@@ -128,10 +140,18 @@ def extract(flow):
                                          verb='使用实测样品净质量换算含量',kind='流程控制',
                                          display_text=lines['注意要点']))
                 continue
+            if role=='注意要点':
+                requirements.append(dict(base,id=step['id']+':note',verb='注意要点',kind='非操作内容'))
+                continue
             role = instruction_role(text)
             if role or EXPLANATION.search(text) or LOGIC.search(text):
                 kind=role or ('流程控制' if LOGIC.search(text) else '非操作内容')
-                requirements.append(dict(base,id=step['id']+':note',verb=kind,kind=kind))
+                item=dict(base,id=step['id']+':note',verb=kind,kind=kind)
+                if kind=='流程控制' and text.count('是否')>1:
+                    checks=[t for t in re.split('[、，,；]|以及',text.rstrip('。；')) if '是否' in t]
+                    if len(checks)>1:
+                        item['criteria']=checks
+                requirements.append(item)
                 continue
             rows = []
             # Preserve original offsets and archived IDs while ignoring input references.
@@ -181,7 +201,7 @@ def extract(flow):
                         if setting:
                             setting.update(id=a['id'],verb=a['verb'],origin_ids=[a['id']])
                             continue
-                    if (NEGATED.search(text[:pos]) or incidental(a['verb'],text[:pos],text[offset:])
+                    if (destination(text[:pos].rstrip("，,"),text[pos:]) or NEGATED.search(text[:pos]) or incidental(a['verb'],text[:pos],text[offset:])
                             or any(lo<=pos<hi for lo,hi in spans)):
                         continue
                 pending.append((a,pos))
@@ -495,9 +515,13 @@ def sentence_parts(flow, rows):
             if row['verb']=='取样':
                 step['sample_reference']=owners[row['reference_to']]
             continue
+        if row.get('method_gap') and row['kind'] not in ('流程控制','非操作内容','数据记录'):
+            step.setdefault('prerequisites',[]).append(row['method_gap'])
+            step['unresolved_preparation']=True
+            continue
         if row.get('preparation'):
             step.setdefault('prerequisites',[]).append(row['preparation']['text'])
-        if row.get('control') and row['control']['type']!='constraint':
+        if row.get('control') and row['control']['type'] not in ('constraint','record'):
             step['actions'].append(dict(id=row['id'],action=row['control']['text'],verb=row['verb'],
                                         kind='流程控制',control=row['control']))
             continue
@@ -507,9 +531,11 @@ def sentence_parts(flow, rows):
         if row.get('criteria'):
             for i,item in enumerate(row['criteria']):
                 step['actions'].append(dict(id=f"{row['id']}:check{i}",action='检查'+item,verb='检查',
-                                            kind='判断条件',criterion=item,requirement_id=row['id']))
+                                            kind='流程控制' if row['kind']=='流程控制' else '判断条件',criterion=item,requirement_id=row['id']))
             continue
         if row['kind'] in ('非操作内容','流程控制','数据记录'):
+            if row['kind']=='非操作内容' and classify(row['context'])=='注意要点':
+                step['role']='注意要点'
             if row.get('completion'):
                 cond=row['completion']
                 step['actions'].append(dict(id=row['id'],kind='流程控制',verb=row['verb'],
@@ -559,7 +585,6 @@ def match_document(flow, profile=''):
     with closing(registry.db()) as conn:
         bindings = {r['key']:r for r in conn.execute('SELECT * FROM document_operation_bindings')}
     rows = extract(flow)
-    split = sentence_parts(flow,rows)
     scenario = KB.scenario(flow['name'])
     jobs = []
     calls = []
@@ -593,12 +618,14 @@ def match_document(flow, profile=''):
             ids = [oid for oid in ids[:-1] if oid not in prior] + ids[-1:]
         prior.update(ids)
         row.update(candidates=choices,operation_ids=ids)
+    evidence.optical_readiness(rows,OTHER_OPTICS)
+    split = sentence_parts(flow,rows)
     hints = {k:dict(name=o['name'],inputs=o.get('input_hint') or list(o['inputs'].get('properties',{})),
                     outputs=o.get('output_hint') or list(o['outputs'].get('properties',{})))
              for k,o in operations.items()}
     logs = decide(jobs,hints,profile) if jobs else []
     for row in jobs:
-        if row.get('selected'):
+        if row.get('selected') and row['selected'] in row['candidates']:
             row.update(operation_ids=[row['selected']],decision='model')
     evidence.order_references(flow,rows)
     # Only close bounded runs on devices with a registered stop. Reuse an

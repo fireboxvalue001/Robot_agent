@@ -96,7 +96,7 @@ def assign(phases,opts,profile):
         if any(src not in by_id for src in p['requires']):
             raise ValueError(f"{p['id']} 引用的前序步骤不在原文中，请核对步骤编号")
     if len(opts)>60 or len(json.dumps(opts,ensure_ascii=False))>42000:
-        raise ValueError('原文过长，请按实验拆分或选用本地整理')
+        raise ValueError('原文过长，请按实验拆分后重新生成')
     gateway = gateway_config()
     if profile not in gateway.profiles:
         raise ValueError('所选模型不可用')
@@ -124,7 +124,7 @@ inputs、outputs、conditions 的候选项均为 [整数编号,原文]，只返�
         except InvalidDecision as exc:
             attempts.append({'usage':usage,'accepted':False,'error':str(exc)})
             if attempt:
-                raise ValueError(f'模型两次整理均未通过校验。最近一次：{exc}。未采用模型结果，可选择“本地整理”生成草案。') from None
+                raise ValueError(f'模型两次整理均未通过校验。最近一次：{exc}。未采用模型结果，请核对原文或统一 API 配置。') from None
             feedback = f'\n上次未通过校验：{exc}。请重新生成全部步骤，逐项核对编号及引用。'
             continue
         attempts.append({'usage':usage,'accepted':True})

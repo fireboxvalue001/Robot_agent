@@ -76,9 +76,50 @@ def link_drying_equipment(phases, by_step):
                     row.update(target='drying_oven.meta.start',evidence=evidence,purpose='按原文干燥或复烘')
 
 
+# Only an unqualified loading instruction paired with its own optical call
+# can use the external readiness checks already defined by the workflow.
+OPTICAL_LOAD = re.compile(
+    r'^(?:再|随后|先)?(?:按(?:仪器|规定|确认的)方法)?装入'
+    r'(?P<object>[^，,。；;]+)[，,]\s*(?:再|并|然后)?'
+    r'(?P<action>设置(?:空白)?参比|(?:读取|测量|测定)(?:并记录)?(?:样品|样液)?吸光度)'
+    r'(?:[AＡ])?[。；;]?$')
+BLANK_OBJECT = re.compile(
+    r'(?!.*(?:机械|机器人|自动|手动|移液|定量|泵|注射|无需|不必|不得|禁止|样液|样品|毫升|微升))'
+    r'(?:规定的|按规定)?(?:处理过的|处理)?(?:[\u4e00-\u9fff]{1,6})?空白(?:对照)?(?:溶液|液)?')
+SAMPLE_OBJECT = re.compile(r'(?:待测|稀释后的)?(?:样液|样品液|样品溶液|样品|稀释液)')
+
+
+def optical_readiness(rows, excluded):
+    for load,call in zip(rows,rows[1:]):
+        if (load['verb']!='装入' or load['step_id']!=call['step_id']
+                or load['operation_ids'] or load['candidates'] or load.get('method_gap')
+                or excluded.search(load['context']+' '+load['tools'])):
+            continue
+        pair=OPTICAL_LOAD.fullmatch(load['context'].strip())
+        if not pair:
+            continue
+        if (call['operation_ids']==[BLANK] and pair['action'].startswith('设置')
+                and BLANK_OBJECT.fullmatch(pair['object'])):
+            check='external_blank_cuvette_loaded'
+            text='设置参比前，确认空白对照液已装入并就绪'
+        elif (call['operation_ids']==[READ] and '吸光度' in pair['action']
+              and SAMPLE_OBJECT.fullmatch(pair['object'])):
+            check='external_sample_cuvette_loaded'
+            text='读取吸光度前，确认样液已装入并就绪'
+        else:
+            continue
+        load.update(kind='流程控制',status='流程控制',check=check,
+                    prerequisite=dict(owner='external',confirmed=False,text=text))
+
+
 def supplement_optics(rows,base,negated):
     """A blank specified as a measurement condition precedes that reading."""
     text = base['context']
+    pair=OPTICAL_LOAD.fullmatch(text.strip())
+    if (pair and pair['action']=='设置参比' and BLANK_OBJECT.fullmatch(pair['object'])
+            and not any(r.get('target')==BLANK for r in rows)):
+        rows.append(dict(base,id=base['step_id']+':blank',verb='设置空白参比',kind='动作',
+                         position=pair.start('action'),target=BLANK))
     measurement = re.search(r'分光光度计(检测)(?!时|波长|条件|方法)([^，。；]+)',text)
     if not measurement or negated.search(text[:measurement.start()]):
         return
@@ -280,6 +321,16 @@ def interpret(flow, rows, excluded_optics, negated):
                            target='robot.meta.take_reference_material')
             elif verb=='待识别操作' and text.startswith('取用'):
                 row.update(display_verb=text.split('，')[0],method_gap='请说明是搬运整份物料，还是从中量取一部分。')
+            if verb=='准备' and re.search('空白(?:液|溶液|对照)',text) and re.search('不加样品|不含样品|用于对照',text):
+                row.update(display_verb='准备空白对照液',method_gap='请核对空白液的组成、处理方式和配制依据。')
+            if verb=='收集' and '滤液' in text:
+                collection,sep,_=text[row['offset']:].partition('移取')
+                if sep and not re.search(r'\d\s*(?:mL|毫升|升)',collection,re.I):
+                    row.update(display_verb='收集滤液',method_gap='请核对收集体积或收集终点，不能用后续移取量代替。')
+            if verb=='装入':
+                row['display_verb']=re.split('[，,；;。]',text[row['offset']:])[0]
+            if verb in ('测量','测定','读取') and re.search(r'逐(?:一|份|个)(?:测量|测定|读取)[^，。；]*吸光度',text):
+                row['series']=dict(type='for_each',unit='待测液',text='逐份测量，每份读数与对应的待测液关联保存')
             if verb in ('制备','配制') and re.search(r'(?:制备|配制)空白(?:对照|液)',text):
                 row.update(display_verb='配制不含样品的对照液',method_gap='请明确不含样品的对照液如何配制。')
             if verb=='计算' and re.search(r'未说明.*核验通过后.*计算',text):

@@ -116,8 +116,22 @@ def contract(context):
         actions=source['actions']
         reference=source.get('sample_reference')
         linked=sources.get(reference,{}).get('actions',[])
-        errors=inspect_sentence(text,actions,linked,reference) if doc else []
-        if doc and re.search(r'重复|循环|相邻两次',text) and re.search(r'直到|直至|至相邻|至少\d+次',text):
+        # Registered labels describe already decomposed nodes. Compare the signed
+        # definition directly instead of parsing a guard as a new instruction.
+        registered=source.get('registered') if wf.get('scenario_id') else None
+        if registered:
+            errors=[]
+            calls=groups[key]
+            expected=actions[0]
+            if (len(calls)!=1 or calls[0]['id']!=registered['id'] or calls[0]['label']!=text
+                    or calls[0].get('source_kind',calls[0]['kind'])!=registered['kind']
+                    or (expected.get('expected_operation') and calls[0]['kind']!='action')
+                    or calls[0].get('operation_id')!=expected.get('expected_operation')):
+                errors.append('此步骤与登记的节点或元操作不一致。')
+        else:
+            explanation=source.get('role')=='注意要点' and not actions and not any(n['kind']=='action' for n in groups[key])
+            errors=inspect_sentence(text,actions,linked,reference) if doc and not explanation else []
+        if doc and not registered and re.search(r'重复|循环|相邻两次',text) and re.search(r'直到|直至|至相邻|至少\d+次',text):
             if not source.get('feedback_required') and not any(a['kind']=='状态反馈' for a in actions):
                 errors.append('原文有重复操作的结束条件，拆分后没有对应的判断或反馈。')
         uncertain=(not text or not (actions or source.get('notes'))

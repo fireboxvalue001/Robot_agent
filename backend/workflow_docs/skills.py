@@ -7,7 +7,8 @@ from graphlib import CycleError, TopologicalSorter
 from ..agent_harness.models import gateway_config, generate
 from ..planner.scenarios import ROOT
 from ..manual_import import published
-from .structure import annotate, normalize, MISSING
+from .semantics import destination, classify
+from .structure import unique, annotate, normalize, MISSING
 from .research import research
 from .files import equipment_function
 from .wording import presentation, prepares_controls, reading
@@ -268,7 +269,7 @@ def operation_lines(text):
             if depth or c!='，' or not NEXT_ACTION.match(sentence,i+1):
                 continue
             left = sentence[start:i]
-            if (GUARDED.search(sentence[:i]) or left.endswith(('后','前','时','内','其中','直到','再','方可'))
+            if (destination(left,sentence[i+1:]) or GUARDED.search(sentence[:i]) or left.endswith(('后','前','时','内','其中','直到','再','方可'))
                     or not ACTION.search(left)):
                 continue
             yield left+'。'
@@ -315,8 +316,10 @@ def split_steps(phases, catalog, questions):
                 steps.append(st)
                 st['id'] = f"{p['id']}.{len(steps):02d}"
                 st['requires'] = [steps[-2]['id']] if len(steps)>1 and steps[-2]['kind']=='prerequisite' else []
-                parts_by_action = reading(line)
                 st['display_lines'] = presentation(line)
+                if classify(line)!='操作':
+                    continue
+                parts_by_action = reading(line)
                 if '原文' not in parts_by_action:
                     for verb,description in parts_by_action.items():
                         if verb in ('前提','注意要点'):
@@ -333,7 +336,7 @@ def split_steps(phases, catalog, questions):
                 for match in ACTION.finditer(line):
                     v = match.group()
                     prefix,tail = line[:match.start()],line[match.end():]
-                    if (line.startswith(('其中，','随后进行第')) or
+                    if (destination(prefix.rstrip('，,'),line[match.start():]) or line.startswith(('其中，','随后进行第')) or
                             v=='抽提' and prefix.endswith('尽快') or
                             re.search(r'(?:不得|禁止|无需|不要|避免|防止)[^，。；]*$|不(?:再|自动|直接)?$',prefix)
                             or v in ('称量','抽提','提取','冷凝','加热','搅拌','干燥','过滤','连接','剪碎','移取','加入','加液','取样') and
@@ -370,7 +373,10 @@ def decide(actions, catalog, profile):
     gateway = gateway_config()
     if profile not in gateway.profiles:
         raise ValueError('请选择已配置的模型')
-    jobs = [a for a in actions if a['candidates']]
+    jobs = [a for a in actions if a['candidates'] and not a.get('method_gap')
+            and not a.get('sequence') and a.get('kind','动作')=='动作' and classify(a['context'])=='操作']
+    if len({a['id'] for a in jobs})!=len(jobs):
+        raise ValueError('候选动作编号重复')
     if len(jobs)>160:
         raise ValueError('候选动作超过160，请按流程拆分')
     logs = []
@@ -383,12 +389,10 @@ def decide(actions, catalog, profile):
         try:
             raw, usage = generate(gateway, gateway.profiles[profile], messages)
         except Exception:
-            raise ValueError('模型调用失败，请检查统一模型连接或选择本地规则模式') from None
+            raise ValueError('模型调用失败，请检查统一 API 配置中的模型连接') from None
         try:
-            def unique(pairs):
-                if len(pairs)!=len(dict(pairs)):
-                    raise ValueError
-                return dict(pairs)
+            if not isinstance(raw,str) or len(raw)>200000:
+                raise ValueError
             result = json.loads(raw,object_pairs_hook=unique)
             if not isinstance(result,dict) or result.keys()!=choices.keys() or any(
                     v is not None and (not isinstance(v,str) or v not in choices[k]) for k,v in result.items()):
