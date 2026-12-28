@@ -47,6 +47,55 @@ def concise(text, fallback, limit=110):
     return text if len(text)<=limit else text[:limit-1]+'…'
 
 
+def document_suggestions(fields, nodes, blocks):
+    """Match an explicit draft amount to one user input, never to a device setting."""
+    owners={node['id']:node for node in nodes}
+    for operation,unit,quantity in (
+            ('gravimetric_doser.meta.dispense','g',r'目标取样质量|目标取样量'),
+            ('liquid_dispenser.meta.dispense','mL',r'加液量|加入量')):
+        targets=[f for f in fields.values() if f['unit']==unit and f['editable']
+                 and owners[f['node_id']].get('operation_id')==operation]
+        if len(targets)!=1:
+            continue
+        field=targets[0]
+        if field['reference'] is not None or field['value'] is not None or field['source']!='user':
+            continue
+        context=owners[field['node_id']]['context']
+        candidates={}
+        for source,text in blocks.items():
+            if not re.search(quantity,text) or not re.search('参考量|参考值|建议量',text) or len(text)>180:
+                continue
+            if re.search('禁止|不得|不采用|不使用|作废|替代|错误示例',text):
+                continue
+            if unit=='mL':
+                reagent=re.search(r'(?:首次|本次|与|和|、)([\u4e00-\u9fff]{1,10})加入量',text)
+                if reagent:
+                    if reagent[1].removeprefix('首次') not in context:
+                        continue
+                elif '加液量' not in text:
+                    continue
+            amounts=re.findall(r'(?<![\d.])(\d+(?:\.\d+)?)\s*'+unit+r'(?![a-zA-Z/])',text,re.I)
+            if not amounts:
+                continue
+            if re.search(r'\d\s*[-~～至]\s*\d|±|不超过|至少|不低于|不得',text):
+                break
+            if len(amounts)!=1 or not re.search(r'约\s*\d+(?:\.\d+)?\s*'+unit+r'(?=[，,。；;、和与仅为或\s]|$)',text,re.I):
+                break
+            value=float(amounts[0])
+            if math.isfinite(value) and value>0:
+                candidates[value]=source
+        else:
+            if len(candidates)==1:
+                value,source=next(iter(candidates.items()))
+                field.update(reference=value,source='reference',reference_source=source)
+                owners[field['node_id']]['reference_note']=reference_note(field)
+
+
+def reference_note(field):
+    amount=str(field['reference']).removesuffix('.0')
+    return f"{field['label']}：约 {amount} {field['unit']}（文档参考量）"
+
+
 def bind_quantity(node, row, operation, fields):
     specification = FIELDS.get(operation['id'])
     # A sample target belongs to the draft, never to the balance's measured output.
@@ -58,6 +107,8 @@ def bind_quantity(node, row, operation, fields):
     key,label,unit,user = specification
     preparation=row.get('preparation_input')
     if preparation:
+        if not preparation['quantity']:
+            return
         label=preparation['label']
     spec = operation['inputs']['properties'].get(key)
     if not spec and not weighing:
@@ -100,7 +151,7 @@ def bind_quantity(node, row, operation, fields):
                          source='reference' if reference is not None else 'document' if value is not None else 'user',
                          binding_allowed=False)
     if reference is not None:
-        node['reference_note']=label+'：约 '+str(reference).removesuffix('.0')+' '+unit+'（文档参考量）'
+        node['reference_note']=reference_note(fields[field])
         if not user or weighing:
             return
     node['requires'].append(field)
@@ -367,15 +418,13 @@ def review_context(plan):
             or not all(isinstance(f,dict) and 'editable' in f and 'value' in f for f in plan['parameters'].values())
             or not hmac.compare_digest(signature,review_signature(plan))):
         raise ValueError('文档草案已变化或服务已重启，请重新应用该文档后审查。')
-    plan['clarifications']=[]
+    plan['clarifications']=parameter_requests(plan['parameters'])
     for key,field in plan['parameters'].items():
         if field['editable']:
             value=field['value']
-            if value is None and field['reference'] is not None:
-                continue
             if value is None:
-                plan['clarifications'].append(dict(kind='parameter',field=key,label=field['label']))
-            elif field.get('type')=='string':
+                continue
+            if field.get('type')=='string':
                 if (not isinstance(value,str) or not value.strip() or len(value)>field.get('maxLength',100)
                         or ('enum' in field and value not in field['enum'])):
                     raise ValueError(field['label']+'填写不符合场景要求。')
@@ -520,19 +569,27 @@ def compose(flow, order, profile=''):
     nodes.sort(key=lambda n:ranks[n['phase_id']])
     if len(nodes)>5000 or len(set(n['id'] for n in nodes))!=len(nodes):
         raise ValueError('操作数量过多或步骤编号重复，请拆分文档或核对编号')
+    document_suggestions(fields,nodes,flow.get('blocks',{}))
     plan = dict(source_type='workflow_document',name=flow['name'],version=flow['version'],
                 source_digest=digest(flow),knowledge_sha256=mapping['knowledge_sha256'],profile=profile,
                 phases=phases,nodes=nodes,parameters=fields,ordering=issues,questions=flow['questions'],
                 order_evidence=order_evidence(result['phases']),
                 sentence_parts=mapping['sentence_parts'],
                 source_steps=instructions,integrity=result['integrity'],internal_reviews=result['internal_reviews'],
-                capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False,
-                clarifications=[dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items()
-                                if v['editable'] and v['reference'] is None])
+                capability=result['capability'],matching_notice=matching_notice,execution_allowed=False,physical_ready=False)
     return finish_plan(plan,operations,mapping['scenario'])
 
 
+def parameter_requests(fields):
+    return [dict(kind='parameter',field=k,label=v['label']) for k,v in fields.items()
+            if v['editable'] and v['value'] is None and v['reference'] is None]
+
+
 def finish_plan(plan,operations,scope):
+    for field in plan['parameters'].values():
+        if field['editable'] and field['reference'] is not None:
+            field.update(draft_default=field['reference'],draft_default_note='文档参考量')
+    plan['clarifications']=parameter_requests(plan['parameters'])
     nodes,profile=plan['nodes'],plan['profile']
     plan['review_snapshot']=review_snapshot(plan,scope)
     if profile:

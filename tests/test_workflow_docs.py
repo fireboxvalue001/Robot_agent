@@ -36,6 +36,23 @@ class DocumentTests(unittest.TestCase):
         flow=api.analyze('其他检测','V101',blocks,[])
         return api.match_document(flow)
 
+    def test_preparation_amounts_are_optional_suggestions_only(self):
+        def draft(extra=''):
+            blocks={'a':'P01 准备','b':'操作：明确本次目标取样质量与首次纯水加入量。资料中的约0.2 g和约35 mL仅为参考量。',
+                    'c':'P02 处理','d':'操作：按本次目标质量将均匀样品加入锥形瓶。','e':'加入纯水。'}
+            if extra:
+                blocks['f']=extra
+            flow=api.analyze('其他检测','V001',blocks,[])
+            return api.compose(flow,[p['id'] for p in flow['phases']])
+        plan=draft()
+        fields=list(plan['parameters'].values())
+        self.assertEqual([v['reference'] for v in fields],[0.2,35])
+        self.assertTrue(all(v['value'] is None and v['source']=='reference' and not v['binding_allowed'] for v in fields))
+        self.assertFalse(plan['clarifications'])
+        conflict=draft('目标取样质量参考值约2 g。')
+        self.assertIsNone(next(v for v in conflict['parameters'].values() if v['unit']=='g')['reference'])
+        self.assertEqual([c['label'] for c in conflict['clarifications']],['目标取样质量'])
+
     def test_shared_projection_and_bounded_review(self):
         from tests.test_agent_harness import fake_model
         blocks={'S1-段落1':'P01 核对质量','S1-段落2':'操作：计算实际样品质量m＝m₁－m₀，并确认结果大于零。'
@@ -379,7 +396,7 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(all(r['execution_blocked'] for r in plan['internal_reviews']))
         self.assertEqual(len(plan['internal_reviews']),2)
         self.assertFalse(plan['execution_allowed'] or plan['physical_ready'])
-        self.assertEqual([c['label'] for c in plan['clarifications']],['空白对照液的溶剂加入量','加液量'])
+        self.assertEqual([c['label'] for c in plan['clarifications']],['加液量'])
         with self.assertRaises(HTTPException):
             api.approve(flow['name'],flow['version'],api.Approval(action=plan['internal_reviews'][0]['requirement_id'],
                 device='generic',title='另建搅拌',inputs='样品',outcome='结果',approve=True))
@@ -585,8 +602,8 @@ class DocumentTests(unittest.TestCase):
             for part in parts:
                 self.assertIn(part,view['subtitle'])
             self.assertNotRegex(view['subtitle'],'分析纯|取合适|待确认')
-        self.assertEqual([c['label'] for c in plan['clarifications']],
-                         ['标准液的甲醇加入量（单份）','空白对照液的甲醇加入量'])
+        self.assertFalse(plan['clarifications'])
+        self.assertEqual([v['label'] for v in plan['parameters'].values() if v['editable']],['目标取样质量','加液量'])
         self.assertEqual([f['reference'] for f in plan['parameters'].values() if f['source']=='reference'],[0.1,50])
         self.assertFalse(any(n['kind']=='gap' for n in plan['nodes'] if n['phase_id'].startswith('P02')))
         calls=[n['operation_id'] for n in plan['nodes'] if n['kind']=='action']
@@ -642,17 +659,20 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(nodes[0]['label'],'取用标准品')
         self.assertEqual(nodes[0]['kind'],'action')
         self.assertEqual(nodes[1]['operation_id'],'liquid_dispenser.meta.dispense')
-        keys=[n['arguments']['volume_ml']['parameter_ref'] for n in [nodes[1],nodes[3]]]
-        self.assertEqual(len(set(keys)),2)
-        self.assertEqual([plan['parameters'][k]['phase_id'] for k in keys],['P01.01','P01.02'])
+        for n in (nodes[1],nodes[3]):
+            self.assertEqual(n['prerequisite']['owner'],'method')
+            self.assertFalse(n['prerequisite']['confirmed'])
+            self.assertNotIn('volume_ml',n['arguments'])
+        self.assertFalse(plan['parameters'])
+        self.assertFalse(plan['clarifications'])
 
     def test_preparation_does_not_borrow_other_amounts_or_duplicate_actions(self):
         def draft(text):
             flow=api.analyze('其他检测','V001',{'S1-段1':text},[])
             return api.compose(flow,[p['id'] for p in flow['phases']])
         p=draft('取5 mL母液，用乙醇配制标准液。')
-        self.assertEqual([v['value'] for v in p['parameters'].values()],[5,None])
-        self.assertEqual(p['clarifications'][0]['label'],'标准液的乙醇加入量')
+        self.assertEqual([v['value'] for v in p['parameters'].values()],[5])
+        self.assertFalse(p['clarifications'])
         for text in ('取用色素标准品。','取标准品。'):
             self.assertEqual([n['operation_id'] for n in draft(text)['nodes'] if n['kind']=='action'],
                              ['robot.meta.take_reference_material'])

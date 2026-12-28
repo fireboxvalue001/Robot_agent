@@ -153,37 +153,27 @@ const DocumentDraft = (() => {
     const input=Array.from($("clarification-checklist").querySelectorAll("[data-doc-key]")).find(el=>el.dataset.docKey===key);
     if(input){ input.closest("details").open=true; input.focus(); input.scrollIntoView({block:"center"}); }
   }
-  // UI test values only; keep document references and method data untouched.
-  function draftDefault(field){
-    if(field.reference>0) return field.reference;
-    if(draft.name!=="花椒麻度检测" || draft.version!=="V017" ||
-       field.unit!=="mL" || field.source!=="user" || field.binding_allowed!==false) return null;
-    if(field.label==="标准液的甲醇加入量（单份）") return 10;
-    if(field.label==="空白对照液的甲醇加入量") return 5;
-    return null;
-  }
   function fields(panel){
     const fields=Object.entries(draft.parameters).filter(([,v])=>v.editable);
     const open=panel.querySelector("details")?.open;
     panel.hidden=!fields.length;
-    const defaults=fields.some(([,v])=>draftDefault(v)>0);
+    const defaults=fields.some(([,v])=>v.draft_default!=null);
     const status=draft.clarifications.length?"待补 "+draft.clarifications.length+" 项":
       fields.some(([,v])=>v.value==null)?"可选用文档参考值":"已填写，可修改";
     panel.innerHTML=!fields.length?"":`<details class="doc-fields" ${open?"open":""}><summary>本次实验参数 · ${status}</summary>
       ${fields.map(([key,v])=>`<label>${esc(v.phase_id||v.step_id)} · ${esc(v.label)}
         <input ${v.type==="string" ? 'type="text" maxlength="'+esc(v.maxLength||100)+'"' :
           'type="number" step="'+(v.integer?"1":"any")+'" min="'+esc(v.minimum??0)+'" max="'+esc(v.maximum??"")+'"'} data-doc-key="${esc(key)}" value="${esc(pending.get(key)??v.value??"")}"> ${esc(v.unit)} ${esc(v.enum?.join(" / ")||"")}
-        ${v.reference>0?`（文档参考：约 ${esc(v.reference)} ${esc(v.unit)}）`:
-          draftDefault(v)>0?`（仅供界面测试：${draftDefault(v)} mL）`:""}</label>`).join("")}
-      ${defaults?'<button type="button" class="button" data-doc-defaults>一键填入草案默认值</button>':"<span>请按本次实验要求填写。</span>"}
+        ${v.reference>0?`（文档参考：约 ${esc(v.reference)} ${esc(v.unit)}）`:v.draft_default!=null?`<span title="${esc(v.draft_default_note)}">（场景草案：${esc(v.draft_default)} ${esc(v.unit)}）</span>`:""}</label>`).join("")}
+      ${defaults?'<button type="button" class="button" data-doc-defaults>一键填入默认值</button>':"<span>请按本次实验要求填写。</span>"}
       <button type="button" class="button primary">应用实验参数</button></details>`;
     for(const input of panel.querySelectorAll("[data-doc-key]")) input.oninput=()=>pending.set(input.dataset.docKey,input.value);
     if(fields.length) panel.querySelector("button.primary").onclick=submit;
     if(defaults) panel.querySelector("[data-doc-defaults]").onclick=()=>{
       let count=0;
       for(const input of panel.querySelectorAll("[data-doc-key]")){
-        const value=draftDefault(draft.parameters[input.dataset.docKey]);
-        if(input.value || input.validity.badInput || !(value>0)) continue;
+        const value=draft.parameters[input.dataset.docKey].draft_default;
+        if(input.value || input.validity.badInput || value==null) continue;
         input.value=String(value);
         pending.set(input.dataset.docKey,input.value);
         count++;
@@ -242,6 +232,34 @@ const DocumentDraft = (() => {
     };
     for(const el of container.querySelectorAll(".doc-jump")) el.onclick=()=>focusField(el.dataset.key);
   }
+  function parameterText(text,fields,interactive){
+    function link(key,field,caption,inline=false){
+      const cls=inline?"doc-jump doc-inline":"doc-jump";
+      const title=field.label+"（点击修改）";
+      return interactive
+        ? '<button type="button" class="'+cls+'" data-key="'+esc(key)+'" title="'+esc(title)+'" aria-label="'+esc(field.label+'，'+caption)+'">'+esc(caption)+'</button>'
+        : '<span class="'+cls+'">'+esc(caption)+'</span>';
+    }
+    // Link only an unambiguous reference in the owning step, never a vessel capacity.
+    if(fields.length===1){
+      const [key,f]=fields[0];
+      if(f.reference!=null && f.unit){
+        const matches=Array.from(text.matchAll(/约\s*(\d+(?:\.\d+)?)\s*([a-zA-Zμµ]+)(?![a-zA-Z/])/g))
+          .filter(m=>Number(m[1])===f.reference && m[2].toLowerCase()===f.unit.toLowerCase());
+        if(matches.length===1){
+          const m=matches[0];
+          const caption=f.value==null?m[0]:f.value+" "+f.unit;
+          return esc(text.slice(0,m.index))+link(key,f,caption,true)+esc(text.slice(m.index+m[0].length));
+        }
+      }
+    }
+    return esc(text)+fields.map(([key,f])=>{
+      const missing=f.value==null && f.reference==null;
+      const amount=(f.value??("约 "+f.reference))+" "+(f.unit||"");
+      const caption=missing?"待填写："+f.label:f.label+"："+amount.trim();
+      return link(key,f,caption+(interactive?(missing?"（点击填写）":"（点击修改）"):""));
+    }).join("");
+  }
   function graph(plan,views=new Map(),interactive=false){
     const sections=new Map(), owners=new Map();
     groupSteps(plan.phases,sections,owners);
@@ -249,15 +267,12 @@ const DocumentDraft = (() => {
     const stepsByNode=new Map(plan.scenario_id?plan.nodes.map(n=>[n.id,n.phase_id]):[]);
     const following=new Map(plan.scenario_id?plan.nodes.map(n=>[n.phase_id,stepsByNode.get(n.routes?.next)]):[]);
     const html=sequence.map((p,i)=>{
-      const params=Object.entries(plan.parameters).filter(([,f])=>owners.get(f.phase_id)===p.id && f.editable && (f.reference==null || f.value!=null));
-      const warn=params.some(([,f])=>f.value==null);
+      const params=Object.entries(plan.parameters).filter(([,f])=>owners.get(f.phase_id)===p.id && f.editable);
+      const warn=params.some(([,f])=>f.value==null && f.reference==null);
       const lines=p.steps.map(step=>{
         const text=views.get(step.id)?.subtitle||step.subtitle||step.label;
-        const values=params.filter(([,f])=>f.phase_id===step.id).map(([key,f])=>f.value==null?
-          (interactive ? `<button type="button" class="doc-jump" data-key="${esc(key)}">待填写：${esc(f.label)}（点击填写）</button>` :
-            `<span class="doc-jump">待填写：${esc(f.label)}</span>`):
-          `<span>　${esc(f.label)}：${esc(f.value)} ${esc(f.unit)}</span>`).join("");
-        return `<li>${plan.scenario_id?esc(step.id)+"　":""}${esc(text)}${values}</li>`;
+        const fields=params.filter(([,f])=>f.phase_id===step.id);
+        return '<li>'+(plan.scenario_id?esc(step.id)+"　":"")+parameterText(text,fields,interactive)+'</li>';
       });
       const heading=`<strong>${esc(p.id)}　${esc(p.label)}</strong>`;
       let connector="";

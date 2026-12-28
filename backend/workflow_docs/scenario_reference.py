@@ -264,12 +264,16 @@ def scenario_plan(entry,profile):
                                value=spec.get('default') if not editable and spec.get('default_source')=='provided_document' else None,
                                reference=None,**{k:spec[k] for k in
                                ('minimum','maximum','integer','maxLength','enum') if k in spec})
+            if editable and spec.get('draft_default_note') and 'draft_default' in spec:
+                # Only validated scenario suggestions; never invent sample identities.
+                suggestion=spec['draft_default']
+                if ((type(suggestion) in (int,float) and suggestion>0)
+                        or (isinstance(suggestion,str) and suggestion in spec.get('enum',[]))):
+                    fields[field].update(draft_default=suggestion,draft_default_note=spec['draft_default_note'])
     phases=grouped_steps(groups,sections,nodes,fields,specs)
     plan=dict(source_type='workflow_document',scenario_id=entry['id'],name=entry['name'],
               version=config['version'],source_digest=digest(dict(entry=entry,config=config)),knowledge_sha256=KB.digest,
               profile=profile,phases=phases,nodes=nodes,parameters=fields,ordering=[],questions=[],
               order_evidence=order_evidence(sections.values()),sentence_parts=parts,
-              execution_allowed=False,physical_ready=False,
-              clarifications=[dict(kind='parameter',field=k,label=v['label'])
-                              for k,v in fields.items() if v['editable']])
+              execution_allowed=False,physical_ready=False)
     return finish_plan(plan,operations,entry['id'])

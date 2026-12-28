@@ -51,8 +51,8 @@
 .intent-clarification[hidden] {display:none}
 .doc-fields {padding:14px;border:1px solid #486485;border-radius:10px}
 .doc-fields label {display:inline-block;margin:10px 16px 10px 0}
-.doc-fields [data-doc-defaults] {background:#23446b;color:#fff;border:1px solid #78a9e4}
-.doc-fields [data-doc-defaults]:hover {background:#305888}
+.doc-fields .button[data-doc-defaults] {background:#194579;color:#e5f3ff;border:1px solid #6cacf4;margin:4px 8px 4px 0}
+.doc-fields .button[data-doc-defaults]:hover {background:#245b98;color:#f0f7ff}
 .doc-fields [data-doc-defaults]:focus-visible {outline:2px solid #aad1fc;outline-offset:2px}
 .doc-fields input {width:115px;background:#0d1723;color:white;padding:8px;border:1px solid #7694ad;border-radius:5px}
 .doc-node {margin:auto;width:min(94%,590px);border:1px solid #748ba1;background:#1d2b36;border-radius:10px;text-align:center;padding:16px 5%;overflow-wrap:anywhere;cursor:pointer}
@@ -65,6 +65,10 @@
 .doc-substeps.doc-numbered {list-style:none;padding-inline-start:0}
 .doc-route-break {height:20px}
 .doc-node .doc-jump {display:block;color:#ffda7e;text-decoration:underline;font-weight:bold;padding:3px 0;text-align:left}
+.doc-node .doc-jump.doc-inline {display:inline;padding:0;white-space:nowrap;line-height:inherit}
+.doc-node button.doc-jump {text-underline-offset:3px}
+.doc-node button.doc-jump:hover,.doc-node button.doc-jump:focus-visible {color:#ffeaa6;text-decoration-thickness:2px}
+.doc-node button.doc-jump:focus-visible {outline:2px solid #ffda7e;outline-offset:2px}
 .doc-fields summary {color:#aad1fc;cursor:pointer}
 .doc-arrow {height:38px;position:relative;font-size:0;color:#9fadc1}
 .doc-arrow::before,.doc-arrow::after {content:"";position:absolute;left:50%;transform:translateX(-50%)}

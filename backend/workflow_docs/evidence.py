@@ -431,9 +431,14 @@ def preparation_actions(rows):
         solvent=match['solvent']
         base={k:row[k] for k in ('phase','step_id','context','source','tools','offset')}
         def transfer(suffix,verb,oid,description,quantity,field):
-            result.append(dict(base,id=row['id']+suffix,kind='动作',target=oid,verb=verb,
-                               display_verb=description,quantities=[quantity] if quantity else [],
-                               preparation_input=dict(quantity=quantity,label=field)))
+            action=dict(base,id=row['id']+suffix,kind='动作',target=oid,verb=verb,
+                        display_verb=description,quantities=[quantity] if quantity else [],
+                        preparation_input=dict(quantity=quantity,label=field))
+            # A named reagent establishes the operation, not its recipe.
+            if not quantity:
+                action['prerequisite']=dict(owner='method',confirmed=False,
+                                            text=field+'由已登记的配制方法提供')
+            result.append(action)
         material=re.search(r'(?:^|[，,；;])\s*取(?:用)?\s*(?:(\d+(?:\.\d+)?\s*(mL|g))\s*(?:的)?)?'
                            r'([^\d，,；;。]{0,20}(?:标准品|母液|原液))\s*$',text[:match.start()],re.I)
         if material and not any(r['step_id']==row['step_id'] and r['verb'] in ('取','取用','移取','称取')
