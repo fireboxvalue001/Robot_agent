@@ -11,6 +11,10 @@ These steps apply to coding, configuration, templates, and documentation changes
 
 When creating or changing any agent, explicitly review Section 7 of `docs/PROJECT_RULES.md`. It applies to current and future agents; existing role-specific configurations do not replace it. Verify runtime enforcement rather than treating a prompt or a document reference as enforcement.
 
+## Workflow requests
+
+Use [orchestrate-workflow](.agents/skills/orchestrate-workflow/SKILL.md) for requests to turn task text or documents into a reviewable plan and diagram or to verify a run archive. Do not start a run for code maintenance or isolated module work.
+
 ## Required Before Delivery
 
 Run the applicable checks in `docs/PROJECT_RULES.md` and report what was verified, what remains uncertain, and any approval still needed. Never silently expand C2, replace the C3 editor, or treat planning success as authorization to execute hardware.

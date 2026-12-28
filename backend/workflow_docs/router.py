@@ -7,7 +7,7 @@ from typing import Annotated
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import Response, Header, APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from jsonschema import Draft202012Validator
@@ -24,6 +24,7 @@ from .matching import KB, MATCH_VERSION, bind, match_document
 from .compose import compose
 from .scenario_reference import input_method, resolve_name, scenario_plan
 from .wording import operation_summary
+from .web_run import WebRun, revision
 
 router = APIRouter(prefix='/api/workflow-documents', dependencies=[Depends(registry.admin)])
 PARSING_VERSION = hashlib.sha256(b''.join(
@@ -153,6 +154,15 @@ def purge_version(name:str,version:str,request:PurgeVersion):
 
 
 @router.post('/generate')
+def import_document(response: Response, name:str=Form(), documents:list[UploadFile]=None,
+                    profile:str=Form(''), online:bool=Form(False), note:str=Form('',max_length=3000),
+                    keyword:Annotated[str,Form(max_length=100)]=''):
+    intake = dict(kind="document", name=name, count=len(documents or []), online=online,
+                  note_sha256=hashlib.sha256(note.encode()).hexdigest())
+    return WebRun(intake, lambda: create(name, documents, profile, online, note, keyword),
+                  prepare_only=True).run(response, profile)
+
+
 def create(name:str=Form(), documents:list[UploadFile]=None, profile:str=Form(''),
            online:bool=Form(False), note:str=Form('',max_length=3000),
            keyword:Annotated[str,Form(max_length=100)]=''):
@@ -179,6 +189,11 @@ class ReparseRequest(BaseModel):
 
 
 @router.post('/reparse')
+def reparse_document(response: Response, name:str, version:str, request:ReparseRequest):
+    return WebRun(dict(kind="reparse", name=name, version=version, online=request.online),
+                  lambda: reparse(name, version, request), prepare_only=True).run(response, request.profile)
+
+
 def reparse(name:str,version:str,request:ReparseRequest):
     old=current(name,version)
     inputs=folder(name)/'用户输入'/version
@@ -289,6 +304,12 @@ class DocumentPlan(BaseModel):
 
 
 @router.post('/compose')
+def apply_document(response: Response, name: str, version: str, request: DocumentPlan,
+                   x_workflow_import: str | None = Header(None)):
+    return WebRun(revision(name, version, request, x_workflow_import),
+                  lambda: compose_document(name, version, request)).run(response, request.profile)
+
+
 def compose_document(name: str, version: str, request: DocumentPlan):
     _require_default_model(request.profile)
     flow = current(name, version)
@@ -322,6 +343,11 @@ class TextTask(BaseModel):
 
 
 @router.post('/from-text')
+def apply_text(response: Response, request: TextTask):
+    intake = dict(kind="text", text_sha256=hashlib.sha256(request.text.encode()).hexdigest())
+    return WebRun(intake, lambda: compose_text(request)).run(response, request.profile)
+
+
 def compose_text(request: TextTask):
     name = request.name
     heading = request.text.splitlines()[0].strip('# ').removeprefix('实验名称：').strip()

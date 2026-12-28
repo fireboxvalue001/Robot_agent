@@ -97,9 +97,9 @@ class DeploymentAssetTests(unittest.TestCase):
                     if path == "/":
                         html = response.read().decode("utf-8")
                         self.assertIn(f'class="version">v{PROJECT_VERSION}</span>', html)
-                        self.assertIn("app.js?v=83", html)
+                        self.assertIn("app.js?v=84", html)
                         self.assertIn("document-draft.js?v=22", html)
-                        self.assertIn("workflow-docs.js?v=17", html)
+                        self.assertIn("workflow-docs.js?v=18", html)
                         self.assertIn("workflow-docs.css?v=14", html)
                         self.assertIn("agent-harness.js?v=11", html)
                         self.assertNotIn("extraction-flow.js", html)

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "steps": [
+    {"id":"receive", "needs":[], "output":"intake.json"},
+    {"id":"prepare", "needs":["intake.json"], "output":"source.json"},
+    {"id":"compose", "needs":["source.json"], "output":"workflow.json"},
+    {"id":"diagram", "needs":["workflow.json"], "output":"diagram.html"},
+    {"id":"deliver", "needs":["workflow.json","diagram.html"], "output":"delivery.json"}
+  ]
+}

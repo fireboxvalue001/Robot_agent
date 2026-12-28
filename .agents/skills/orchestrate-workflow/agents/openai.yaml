@@ -1,0 +1,4 @@
+interface:
+  display_name: "流程编排与交接归档"
+  short_description: "从任务描述或导入资料生成编排流程和流程图，记录阶段交接与产物"
+  default_prompt: "使用 $orchestrate-workflow 从我的任务描述或资料生成流程与流程图，并归档本次阶段记录。"

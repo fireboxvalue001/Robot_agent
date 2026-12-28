@@ -728,6 +728,7 @@ async function generateWorkflowFromPreprocessing() {
     DocumentDraft.apply(plan,snapshot,{text,origin,settings,documentSource});
     $("doc-reference")?.remove();
     bridge.progress.textContent = origin+" · "+plan.name+" "+plan.version+" · "+bridge.modeLabel(plan.profile)+" · 仅供审查";
+    bridge.appendReceipt(bridge.progress,plan);
   } catch (error) {
     bridge.progress.textContent = "本次未应用新流程。"+error.message;
     if (snapshot === DocumentDraft.signature()) {

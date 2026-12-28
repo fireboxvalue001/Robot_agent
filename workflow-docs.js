@@ -40,21 +40,39 @@
     catch (error) { status.textContent = error.message; }
     finally { busy = false; docMode.disabled=false; dialog.removeAttribute("aria-busy"); }
   }
-  async function request(path, body, blob=false, method=body?"POST":"GET", credential=token.value) {
+  // Keep run metadata outside the editable draft and signed review snapshot.
+  const receipts=new WeakMap();
+  function appendReceipt(target,plan){
+    const receipt=receipts.get(plan);
+    if(!receipt) return;
+    const {state,id}=receipt;
+    const label=state==="failed"?"运行归档未完成":state==="prepared"?"导入已记录":"编排已归档";
+    const mark=document.createElement("span");
+    mark.textContent=" · "+label+(id?" "+id.slice(-8):"");
+    if(id) mark.title="运行编号 "+id;
+    target.append(mark);
+  }
+  async function request(path, body, blob=false, method=body?"POST":"GET", credential=token.value, parent) {
     const headers = {"X-Manual-Import":"1"};
+    if(parent) headers["X-Workflow-Import"]=parent;
     if (credential) headers.Authorization = "Bearer " + credential;
     if (body && !(body instanceof FormData)) {
       headers["Content-Type"]="application/json";
       body=JSON.stringify(body);
     }
     const r = await fetch(api+path,{method,headers,body,cache:"no-store"});
+    const id=r.headers.get("X-Workflow-Run"),state=r.headers.get("X-Workflow-State");
     if (!r.ok) {
       const detail = (await r.json().catch(()=>({}))).detail;
       const error=Error(typeof detail==="string"?detail:"请检查文档、实验名称和服务状态");
+      if(id) error.message+=" · 运行编号 "+id.slice(-8);
       error.status=r.status;
       throw error;
     }
-    return blob ? r.blob() : r.json();
+    if(blob) return r.blob();
+    const data=await r.json();
+    if(state && data && typeof data==="object") receipts.set(data.flow || data,{state,id});
+    return data;
   }
   // Only browser-local references are saved. Neither credentials nor source text belong here.
   const methodKey="vd10.workflow-methods.v1";
@@ -144,7 +162,7 @@
       throw error;
     } finally { $("task-token").value=""; }
   }
-  window.workflowText={planInput,settingsKey,progress,modeLabel};
+  window.workflowText={appendReceipt,planInput,settingsKey,progress,modeLabel};
   function showInputMode(){
     progress.textContent=mode.value?hint:"离线编排使用本地资料和能力库，不调用模型或联网检索。";
   }
@@ -273,12 +291,14 @@
       if(!snapshot) return;
       const profile=mode.value;
       status.textContent=profile?"正在使用默认模型匹配元操作并进行四项智能审查…":"正在离线匹配元操作并校验顺序…";
-      const plan=await request("compose"+query,{order,profile});
+      const plan=await request("compose"+query,{order,profile,expected_digest:sourceDigest},
+        false,"POST",token.value,receipts.get(flow)?.id);
       if(!dialog.open) return;
       await reloadManualCatalog();
       if(!dialog.open) return;
       DocumentDraft.apply(plan,snapshot,{settings:settingsKey(),documentSource:{name,version,order:[...order],digest:sourceDigest}});
       progress.textContent="流程文档 · "+name+" "+version+" · "+modeLabel(profile)+" · 仅供审查";
+      appendReceipt(progress,plan);
       document.getElementById("doc-reference")?.remove();
       dialog.close();
       document.getElementById("intent-input").scrollIntoView({block:"center"});
@@ -545,5 +565,6 @@
     });
     result.append(view);
     renderMapping(initialCheck || await request("review"+query,order));
+    appendReceipt(status,flow);
   }
 })();

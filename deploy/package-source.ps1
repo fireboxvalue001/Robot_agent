@@ -14,6 +14,8 @@ $Release = Join-Path $DestinationRoot $Name
 $Snapshot = Join-Path $Release "source"
 New-Item -ItemType Directory -Path $Snapshot | Out-Null
 $Files = @()
+$Files += Get-Item -LiteralPath (Join-Path $Project ".agents/skills/orchestrate-workflow/chain.json")
+$Files += Get-Item -LiteralPath (Join-Path $Project ".agents/skills/orchestrate-workflow/scripts/diagram.cjs")
 $Files += @(Get-ChildItem -LiteralPath $Project -File | Where-Object { $_.Extension -in @(".html", ".js", ".css") })
 $Files += Get-Item -LiteralPath (Join-Path $Project ".dockerignore")
 $Files += Get-Item -LiteralPath (Join-Path $Project "backend/requirements.txt")

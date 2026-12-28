@@ -35,6 +35,35 @@ const {spawn}=require('node:child_process');
       if(/\/api\/(planner\/(plan|resolve|scenarios)|v1\/planning\/from-text)(\?|$)/.test(request.url()))
         errors.push('Unexpected legacy planner: '+request.url());
     });
+    const archived=new Set();
+    page.on('response',response=>{
+      const endpoint=new URL(response.url()).pathname.split('/').pop();
+      if(response.headers()['x-test-stale']) return;
+      if(!response.ok() || !response.url().includes('/api/workflow-documents/') ||
+          !['generate','reparse','from-text','compose'].includes(endpoint)) return;
+      try {
+        const id=response.headers()['x-workflow-run'];
+        const state=['generate','reparse'].includes(endpoint)?'prepared':'completed';
+        assert.equal(response.headers()['x-workflow-state'],state,endpoint+' '+id);
+        assert.match(id,/^\d{8}T\d{6}Z-[a-f0-9]{32}$/);
+        const dir=path.join(tmp,'workflow_runs',id);
+        const read=name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
+        const meta=read('manifest.json');
+        assert.equal(meta.state,state);
+        archived.add(endpoint+'-'+meta.mode);
+        if(state==='prepared') return;
+        const plan=read('workflow.json');
+        assert.equal(plan.review_snapshot,undefined);
+        assert.equal(plan.execution_allowed,false);
+        assert.equal(plan.profile?'ai':'offline',meta.mode);
+        const parent=response.request().headers()['x-workflow-import'];
+        if(parent) assert.equal(read('intake.json').prepared_run,parent);
+        const html=fs.readFileSync(path.join(dir,'diagram.html'),'utf8');
+        assert.ok(html.includes(meta.artifacts['workflow.json'].sha256));
+        assert.equal((html.match(/<article class="doc-node/g)||[]).length,
+          new Set(plan.phases.map(p=>p.source_phase||p.id)).size);
+      } catch(error) { errors.push(error.message); }
+    });
     page.on('pageerror',e=>errors.push(e.message));
     assert.equal((await page.request.get(url+'/api/workflow-documents/options')).status(),403);
     await page.goto(url);
@@ -85,6 +114,7 @@ const {spawn}=require('node:child_process');
       await page.click('#apply-document-plan');
       await page.locator('.doc-node').first().waitFor();
       assert.deepEqual(await projection(),typed);
+      assert.match(await page.innerText('#task-progress'),/编排已归档/);
       await page.click('#clear-flow');
       await page.fill('#intent-input','帮我进行试验流程。');
       await page.click('#parse-intent');
@@ -108,7 +138,7 @@ const {spawn}=require('node:child_process');
       const held=new Promise(resolve=>{release=resolve;});
       await page.route('**/workflow-documents/from-text',async route=>{
         await held;
-        await route.fulfill({json:{name:'过期草案',execution_allowed:false}});
+        await route.fulfill({headers:{'x-test-stale':'1'},json:{name:'过期草案',execution_allowed:false}});
       },{times:1});
       const sent=page.waitForRequest(r=>r.url().endsWith('/workflow-documents/from-text'));
       await page.click('#parse-intent');
@@ -517,6 +547,10 @@ const {spawn}=require('node:child_process');
       console.log('AI and offline: complete P01–P06, document upload and execution lock verified');
     }
     assert.deepEqual(errors,[]);
+    if(!process.argv[2]){
+      for(const mode of ['ai','offline']) for(const route of ['generate','compose','from-text'])
+        assert.ok(archived.has(route+'-'+mode),route+'-'+mode);
+    }
   } finally {
     await browser?.close();
     server.kill();

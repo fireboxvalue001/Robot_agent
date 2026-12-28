@@ -1,3 +1,4 @@
+FROM node:22-bookworm-slim AS renderer
 FROM python:3.12.12-slim-bookworm
 
 ARG VCS_REF=unverified
@@ -17,6 +18,9 @@ RUN python -m pip install --no-cache-dir \
     && useradd --uid 10001 --gid 10001 --no-create-home vd10 \
     && mkdir -p /var/lib/vd10/mqtt_history \
     && chown -R 10001:10001 /var/lib/vd10
+COPY --from=renderer /usr/local/bin/node /usr/local/bin/node
+COPY .agents/skills/orchestrate-workflow/chain.json ./.agents/skills/orchestrate-workflow/
+COPY .agents/skills/orchestrate-workflow/scripts/diagram.cjs ./.agents/skills/orchestrate-workflow/scripts/
 COPY backend/ ./backend/
 COPY data/ ./data/
 COPY knowledge/ ./knowledge/

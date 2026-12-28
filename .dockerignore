@@ -1,5 +1,11 @@
 # Build context is deliberately allowlisted. Never send local secrets or history.
 **
+!.agents/
+!.agents/skills/
+!.agents/skills/orchestrate-workflow/
+!.agents/skills/orchestrate-workflow/chain.json
+!.agents/skills/orchestrate-workflow/scripts/
+!.agents/skills/orchestrate-workflow/scripts/diagram.cjs
 !backend/
 !backend/**
 !data/
