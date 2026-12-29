@@ -70,10 +70,33 @@ const {spawn}=require('node:child_process');
     if(!process.argv[2]){
       await page.waitForFunction(()=>metaIndex.size>0);
       assert.equal(await page.locator('#planner-mode,#task-route,#planner-scenario,#task-profile,#agent-planning-test').count(),0);
+      const equipment=page.locator('#operation-library > .smart-equipment');
+      await equipment.waitFor();
+      assert.ok(await page.locator('#operation-library > .op-group').nth(3).evaluate(
+        el=>el.classList.contains('smart-equipment') && !el.open));
+      const reserved=await (await page.request.get(url+'/api/v1/capabilities/smart-equipment')).json();
+      assert.equal(reserved.planning_allowed,false);
+      assert.equal(reserved.execution_allowed,false);
+      assert.equal(await equipment.locator('.instrument-group').count(),reserved.devices.length);
+      assert.equal(await equipment.locator('button,[draggable=true],.op-card').count(),0);
+      const signals=reserved.devices.flatMap(d=>d.interfaces.map(row=>row.id).filter(Boolean));
+      assert.ok(signals.length);
+      assert.ok(await page.evaluate(ids=>ids.every(id=>!metaIndex.has(id) && !appendMetaOperation(id)),signals));
+      await page.fill('#library-search','无线可控移液枪');
+      assert.equal(await equipment.locator('.instrument-group').count(),1);
+      await equipment.locator('.equipment-interface > summary').first().click();
+      assert.match(await equipment.innerText(),/robot.meta.aspirate_liquid/);
+      assert.equal(await page.evaluate(()=>workflow.length),0);
+      await page.fill('#library-search','');
       for(const width of [1920,1024,390]){
         await page.setViewportSize({width,height:900});
         const mode=await page.locator('#workflow-mode').boundingBox();
         const submit=await page.locator('#parse-intent').boundingBox();
+        await page.fill('#library-search','定容刻度');
+        const feedback=equipment.locator('.equipment-interface').filter({hasText:'定容刻度'});
+        await feedback.locator('summary').click();
+        assert.ok(await feedback.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await page.fill('#library-search','');
         assert.ok(mode.width<=120 && submit.width<=180 && Math.abs(mode.y-submit.y)<3);
         assert.ok(submit.x+submit.width<=width);
       }

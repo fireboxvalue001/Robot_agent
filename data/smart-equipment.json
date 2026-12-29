@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "source": "花椒检测机械臂操作空间反馈.docx",
+  "devices": [
+    {
+      "id": "vibration_feeder",
+      "name": "抖动供料装置",
+      "description": "振动送料器按脉冲下料。实际投料质量由称量反馈确认。",
+      "points": [1],
+      "references": ["vibration_feeder.meta.feed", "vibration_feeder.meta.stop"]
+    },
+    {
+      "id": "wireless_pipette",
+      "name": "无线可控移液枪",
+      "description": "自动移液与分次补液。无线协议、夹持方式、量程和吸头适配待确认。",
+      "points": [1, 2, 5, 6, 8],
+      "references": ["robot.meta.aspirate_liquid", "robot.meta.dispense_liquid"]
+    },
+    {
+      "id": "water_bath",
+      "name": "水浴控制装置",
+      "description": "设定和启停水浴，处理完成条件由设备侧反馈。",
+      "points": [3, 5],
+      "references": ["water_bath.meta.set_temperature", "water_bath.meta.start", "water_bath.meta.stop"],
+      "signals": [
+        {"id": "read_status", "name": "读取水浴状态", "inputs": ["device_id"], "outputs": ["running", "temperature_c", "valid"]}
+      ]
+    },
+    {
+      "id": "magnetic_stirrer",
+      "name": "磁力搅拌器控制器",
+      "description": "控制搅拌器并读取运行状态。控制器改装和搅拌子取放另行核实。",
+      "points": [3, 5],
+      "references": ["magnetic_stirrer.meta.set_speed", "magnetic_stirrer.meta.start", "magnetic_stirrer.meta.stop"],
+      "signals": [
+        {"id": "read_status", "name": "读取搅拌状态", "inputs": ["device_id"], "outputs": ["running", "valid"]}
+      ]
+    },
+    {
+      "id": "balance",
+      "name": "天平称量反馈",
+      "description": "读取实际质量和稳定状态，视觉估量不能代替称量。",
+      "points": [4],
+      "references": ["balance.meta.tare", "robot.meta.read_balance_mass"]
+    },
+    {
+      "id": "temperature_sensor",
+      "name": "专用测温模块",
+      "description": "反馈冷却过程中指定对象的温度。传感器型号及测点待绑定。",
+      "points": [6],
+      "references": ["robot.meta.check_temperature"]
+    },
+    {
+      "id": "fraction_collector",
+      "name": "分段接液装置",
+      "description": "用于过滤接液计量与容器交接。切换许可仅是反馈，不会触发换瓶。",
+      "points": [7],
+      "references": ["filtration_station.meta.collect_volume"],
+      "signals": [
+        {"id": "read_volume", "name": "读取已收集体积", "inputs": ["device_id", "container_id"], "outputs": ["volume_ml", "valid"]},
+        {"id": "read_switch_permission", "name": "读取允许切换信号", "inputs": ["device_id"], "outputs": ["switch_allowed", "valid"]}
+      ]
+    },
+    {
+      "id": "vision",
+      "name": "视觉检测与估量模块",
+      "description": "反馈投料估量、倾倒偏差和液面信息。估计值不作为精确计量或放行依据。",
+      "points": [4, 6, 7, 8],
+      "references": ["robot.meta.inspect_sample_appearance"],
+      "signals": [
+        {"id": "estimate_solid", "name": "估算固体投料量", "inputs": ["camera_id", "sample_id", "calibration_id"], "outputs": ["estimated_mass_g", "valid"]},
+        {"id": "read_pour_offset", "name": "读取倾倒对位偏差", "inputs": ["camera_id", "target_id", "calibration_id"], "outputs": ["pose_offset", "valid"]},
+        {"id": "estimate_volume", "name": "根据液位估算体积", "inputs": ["camera_id", "container_id", "calibration_id"], "outputs": ["estimated_volume_ml", "valid"]},
+        {"id": "read_fill_level", "name": "反馈液面与定容刻度的相对位置", "inputs": ["camera_id", "container_id", "calibration_id"], "outputs": ["level_relative_to_mark", "valid"]}
+      ]
+    }
+  ]
+}

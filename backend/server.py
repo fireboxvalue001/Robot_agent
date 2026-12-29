@@ -156,6 +156,28 @@ def get_meta_operation_capabilities() -> dict:
     return capability_snapshot(META_OPERATION_LIBRARY, "metaOperations")
 
 
+@app.get("/api/v1/capabilities/smart-equipment")
+def get_smart_equipment() -> dict:
+    """Read-only C2 catalogue. Never merge these records into the planner library."""
+    path = FRONTEND_DIR / "data/smart-equipment.json"
+    catalog = json.loads(path.read_bytes()) if path.is_file() else {"devices": []}
+    base = {op["id"]: op for op in json.loads(META_OPERATION_LIBRARY.read_bytes())["meta_operations"]}
+    devices = []
+    for device in catalog["devices"]:
+        interfaces = []
+        for ref in device["references"]:
+            op = base[ref]
+            interfaces.append(dict(reference=ref, name=op["name"],
+                                   inputs=op["inputs"]["required"], outputs=list(op["outputs"]["properties"])))
+        for signal in device.get("signals", []):
+            interfaces.append(dict(signal, id=f"reserved.{device['id']}.{signal['id']}"))
+        devices.append(dict(id=device["id"], name=device["name"], description=device["description"],
+                            points=device["points"], interfaces=interfaces))
+    return dict(category="smart_equipment", status="interface_only", execution_allowed=False,
+                planning_allowed=False, adapter_implemented=False, devices=devices,
+                source=catalog.get("source"), version=catalog.get("schema_version"))
+
+
 @app.get("/api/v1/capabilities/spatial-locations")
 def get_spatial_location_capabilities() -> dict:
     return capability_snapshot(SPATIAL_LOCATION_LIBRARY, "locations")

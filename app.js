@@ -79,6 +79,17 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+// This optional catalogue stays outside metaOperations, metaIndex and editor drag events.
+let smartEquipment = [];
+async function loadSmartEquipment() {
+  const response = await fetch("/api/v1/capabilities/smart-equipment", {cache:"no-store", signal:AbortSignal.timeout(3000)});
+  if (!response.ok) throw new Error("智能装备接口目录暂不可用");
+  const catalog = await response.json();
+  if (catalog.planning_allowed !== false || catalog.execution_allowed !== false ||
+      !Array.isArray(catalog.devices)) throw new Error("智能装备目录格式无效");
+  smartEquipment = catalog.devices;
+}
+
 let baseManualCatalog = null;
 async function reloadManualCatalog() {
   const response = await fetch("/api/v1/manual-capabilities/published", { cache: "no-store" });
@@ -114,7 +125,10 @@ async function initialize() {
     buildAtomicIndex();
     loadMetaOperationLibrary(metaOperationLibrary);
     loadSpatialLocationLibrary(spatialLocationLibrary);
-    await reloadManualCatalog().catch(() => { /* Keep the built-in catalog available. */ });
+    await Promise.all([
+      reloadManualCatalog().catch(() => { /* Keep the built-in catalog available. */ }),
+      loadSmartEquipment().catch(() => { smartEquipment = null; })
+    ]);
     renderLibrary();
     renderAll();
   } catch (error) {
@@ -822,7 +836,7 @@ function renderLibrary() {
         ${content}
       </details>`;
   }).join("");
-  $("operation-library").innerHTML = categorySections || '<div class="empty">没有匹配的元操作</div>';
+  $("operation-library").innerHTML = (categorySections + renderSmartEquipment(query)) || '<div class="empty">没有匹配的元操作</div>';
 
   document.querySelectorAll(".op-card").forEach((card) => {
     const addButton = card.querySelector(".op-add");
@@ -832,6 +846,35 @@ function renderLibrary() {
     });
     addButton.addEventListener("click", () => addMetaOperation(card.dataset.id));
   });
+}
+
+function renderSmartEquipment(query) {
+  if (!smartEquipment) return query ? "" : '<div class="helper">智能装备目录暂不可用</div>';
+  const term = query.replace(/^设备[:：]\s*/, "");
+  const devices = smartEquipment.filter(device => [
+    "智能装备", device.id, device.name, device.description,
+    ...device.interfaces.flatMap(item => [item.name, item.reference || item.id, ...item.inputs, ...item.outputs])
+  ].join(" ").toLowerCase().includes(term));
+  if (!devices.length) return "";
+  const escape = escapeHtml;
+  const interfaceRow = item => `
+    <details class="equipment-interface">
+      <summary>${escape(item.name)} <small>${item.reference ? "已有定义" : "预留"}</small></summary>
+      <code>${escape(item.reference || item.id)}</code>
+      <div>输入　${escape(item.inputs.join(" · "))}</div>
+      <div>输出　${escape(item.outputs.join(" · "))}</div>
+    </details>`;
+  return `<details class="op-group smart-equipment" ${query ? "open" : ""}>
+    <summary class="op-group-title"><span>智能装备</span><span>${devices.length} 组 · 仅接口</span></summary>
+    <div class="instrument-menu">
+      <div class="equipment-note">仅供查阅，暂不参与编排或执行。</div>
+      ${devices.map(device => `<details class="instrument-group" ${query ? "open" : ""}>
+        <summary><span>${escape(device.name)}</span><span>${device.interfaces.length} 项</span></summary>
+        <p>${escape(device.description)}</p>
+        ${device.interfaces.map(interfaceRow).join("")}
+      </details>`).join("")}
+    </div>
+  </details>`;
 }
 
 function renderInstrumentGroups(items, query, relatedItems = [], selectedDeviceId) {

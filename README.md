@@ -107,6 +107,7 @@ flowchart TB
 |---|---|---|
 | C1 输入与预处理 | [页面](index.html)、[输入控制](app.js)、[文档窗口](workflow-docs.js) | 维护模式、来源、版本引用、用户输入及当前任务，避免旧请求覆盖新任务 |
 | C2 元操作能力库 | [基础能力](data/meta-operations.json)、[说明书扩展](docs/MANUAL_IMPORT.md) | 搜索、查看、拖入或添加已登记能力。说明书候选需审核和发布，发布本身不授予执行权限 |
+| C2 第 4 类 · 智能装备 | [独立接口目录](data/smart-equipment.json)、[查阅与移除](docs/META_OPERATION_CATALOG.md) | 可搜索和展开查看输入输出。只读预留，不计入可编排总数，不能拖入流程 |
 | C3 任务流程编排 | [草案展示与参数](document-draft.js)、[样式](workflow-docs.css) | 按来源阶段展示流程图、操作卡、参数链接和缺口。保留编辑与校验状态 |
 | C4 执行状态与实验结果 | [执行档案](docs/EXECUTION_HISTORY.md)、[离线评测](docs/offline-eval.md) | 查看记录与结构化结果。模拟评测只适用于支持的计划，文档草案不参与预设场景执行对照 |
 | 后端服务 | [FastAPI](backend/server.py)、[文档路由](backend/workflow_docs/router.py)、[网页适配器](backend/workflow_docs/web_run.py) | 处理权限、资料版本、来源校验和运行回执。回执与可编辑草案分开传递 |

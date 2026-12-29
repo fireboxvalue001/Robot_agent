@@ -704,3 +704,14 @@
     margin-top: 10px;
   }
 }
+
+/* Optional C2 reference catalogue. No editor controls. */
+.smart-equipment .op-group-title { background: #12343e; color: #85e4ec; }
+.smart-equipment .instrument-group { background: #101f2b; border-color: #2b5361; }
+.smart-equipment .instrument-group > summary { color: #a6e7ee; font-size: 12px; }
+.smart-equipment .instrument-group > p, .equipment-note { color: #a2bbcc; font-size: 11px; }
+.equipment-interface { margin: 0 9px; border-top: 1px solid #2b4250; color: #afc6d9; font-size: 11px; overflow-wrap: anywhere; }
+.equipment-interface summary { padding: 6px 0; cursor: pointer; color: #deedf8; }
+.equipment-interface small { color: #82d7e4; white-space: nowrap; }
+.equipment-interface code { display: block; color: #92d6f8; }
+.equipment-interface[open] { padding-bottom: 7px; }
